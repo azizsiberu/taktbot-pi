@@ -4,6 +4,8 @@ import { shouldSubmitFromEnter } from '../../../web/src/lib/composer-keys.ts';
 import { unsegmentedTextPlacement } from '../../../web/src/lib/message-groups.ts';
 import { orderOverlays, parseRoomFromUrl, planHistory, roomHref } from '../../../web/src/lib/navigation-history.ts';
 import { distanceFromBottom, isNearBottom } from '../../../web/src/lib/scroll-follow.ts';
+import { providerMatchesQuery, sortProvidersForDisplay } from '../../../web/src/lib/provider-catalog.ts';
+import type { PiProviderOption } from '@takt/shared';
 
 it('sends on Enter on desktop (Shift+Enter newline) and Ctrl/Cmd+Enter on touch devices', () => {
   const base = { key: 'Enter', metaKey: false, ctrlKey: false, shiftKey: false, isComposing: false };
@@ -101,4 +103,44 @@ it('keeps overlay open order and reads the room from the hash or query', () => {
   assert.equal(parseRoomFromUrl('http://localhost/?room=room_old#/room/room_new'), 'room_new');
   assert.equal(parseRoomFromUrl('http://localhost/?room=room_old'), 'room_old');
   assert.equal(roomHref('http://localhost/?room=room_old', 'room_hq'), '/#/room/room_hq');
+});
+
+it('searches providers by friendly names, keywords, and custom endpoint details', () => {
+  const providers: PiProviderOption[] = [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      authMethods: [
+        { type: 'api_key', label: 'OpenAI API key', subscription: false },
+        { type: 'oauth', label: 'OpenAI (ChatGPT subscription)', subscription: true },
+      ],
+      connected: false,
+    },
+    {
+      id: 'anthropic',
+      name: 'Anthropic',
+      authMethods: [{ type: 'api_key', label: 'Anthropic API key', subscription: false }],
+      connected: false,
+    },
+    {
+      id: 'custom-local-lab-abcdef',
+      name: 'Local Lab',
+      authMethods: [{ type: 'api_key', label: 'API key', subscription: false }],
+      connected: true,
+      custom: true,
+      baseUrl: 'http://127.0.0.1:11434/v1',
+      apiType: 'openai-completions',
+      models: ['llama3.1:8b'],
+    },
+  ];
+
+  assert.equal(providerMatchesQuery(providers[0]!, 'gpt'), true);
+  assert.equal(providerMatchesQuery(providers[1]!, 'claude'), true);
+  assert.equal(providerMatchesQuery(providers[2]!, '11434'), true);
+  assert.equal(providerMatchesQuery(providers[2]!, 'llama'), true);
+  assert.equal(providerMatchesQuery(providers[1]!, 'openai'), false);
+  assert.deepEqual(
+    sortProvidersForDisplay(providers).map((provider) => provider.id),
+    ['custom-local-lab-abcdef', 'openai', 'anthropic']
+  );
 });

@@ -23,6 +23,7 @@ import type {
   MemorySearchResult,
   Message,
   MessageAttachment,
+  PiCustomEndpointInput,
   PiModelOption,
   PiProviderOption,
   Room,
@@ -133,6 +134,17 @@ export const api = {
 
   disconnectPiProvider: (providerId: string) =>
     request<{ disconnected: boolean; providerId: string }>(`/api/pi/providers/${encodeURIComponent(providerId)}`, { method: 'DELETE' }),
+
+  savePiCustomEndpoint: (input: PiCustomEndpointInput, providerId?: string) =>
+    request<{ provider: PiProviderOption }>(
+      providerId
+        ? `/api/pi/providers/custom/${encodeURIComponent(providerId)}`
+        : '/api/pi/providers/custom',
+      {
+        method: providerId ? 'PUT' : 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
 
   getHealth: () => request<HealthResponse>('/api/health'),
 

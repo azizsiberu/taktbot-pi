@@ -217,7 +217,7 @@ export function BotModal({ bot, piModels, onOpenProviders, onClose, onCreate, on
                 <option value="">Select a connected provider model</option>
                 {piModels.map((m) => (
                   <option key={`${m.providerId}/${m.id}`} value={`${m.providerId}/${m.id}`}>
-                    {m.providerId} - {m.name}
+                    {m.providerName ?? m.providerId} — {m.name}
                   </option>
                 ))}
                 {piModel && !piModels.some((m) => `${m.providerId}/${m.id}` === piModel) && <option value={piModel}>{piModel} (reselect provider/model)</option>}

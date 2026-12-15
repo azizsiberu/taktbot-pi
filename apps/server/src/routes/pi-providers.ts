@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import { Hono } from 'hono';
 import type { AuthEvent, AuthPrompt } from '@earendil-works/pi-ai';
 import type { PiRunner } from '../runner/pi-runner.js';
+import {
+  PiCustomEndpointNotFoundError,
+  PiCustomEndpointValidationError,
+} from '../services/pi-custom-providers.js';
 
 const MAX_PENDING_LOGINS = 4;
 const LOGIN_TTL_MS = 5 * 60_000;
@@ -93,6 +97,30 @@ export function createPiProviderRoutes(deps: { runner: PiRunner }): Hono {
       return c.json({ models: await deps.runner.listModels(providerId, { force }) });
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : 'Could not load models.' }, 500);
+    }
+  });
+
+  app.post('/providers/custom', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    try {
+      const provider = await deps.runner.saveCustomEndpoint(body);
+      return c.json({ provider }, 201);
+    } catch (error) {
+      if (error instanceof PiCustomEndpointValidationError) return c.json({ error: error.message }, 400);
+      return c.json({ error: error instanceof Error ? error.message : 'Could not save custom endpoint.' }, 500);
+    }
+  });
+
+  app.put('/providers/custom/:providerId', async (c) => {
+    const providerId = c.req.param('providerId');
+    const body = await c.req.json().catch(() => null);
+    try {
+      const provider = await deps.runner.saveCustomEndpoint(body, providerId);
+      return c.json({ provider });
+    } catch (error) {
+      if (error instanceof PiCustomEndpointValidationError) return c.json({ error: error.message }, 400);
+      if (error instanceof PiCustomEndpointNotFoundError) return c.json({ error: error.message }, 404);
+      return c.json({ error: error instanceof Error ? error.message : 'Could not update custom endpoint.' }, 500);
     }
   });
 

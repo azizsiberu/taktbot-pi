@@ -327,7 +327,7 @@ function InspectorBody({
                   >
                     <option value="">Select a connected provider model</option>
                     {groupedPiModels.map(([providerId, options]) => (
-                      <optgroup key={providerId} label={providerId}>
+                      <optgroup key={providerId} label={options[0]?.providerName ?? providerId}>
                         {options.map((model) => (
                           <option key={`${model.providerId}/${model.id}`} value={`${model.providerId}/${model.id}`}>
                             {model.name}

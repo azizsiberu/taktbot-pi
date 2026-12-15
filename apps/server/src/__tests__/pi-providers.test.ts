@@ -1,16 +1,39 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { PiProviderOption } from '@takt/shared';
 import type { PiRunner } from '../runner/pi-runner.js';
 import { createPiProviderRoutes } from '../routes/pi-providers.js';
+import { PiCustomEndpointValidationError } from '../services/pi-custom-providers.js';
 
 function mockRunner() {
   const credentials = new Set<string>();
+  const customEndpoints = new Map<string, PiProviderOption>();
   const runner = {
     async listProviders() {
       return [
         { id: 'openai-codex', name: 'OpenAI Codex', authMethods: [{ type: 'oauth' as const, label: 'ChatGPT plan', subscription: true }], connected: credentials.has('openai-codex') },
         { id: 'anthropic', name: 'Anthropic', authMethods: [{ type: 'api_key' as const, label: 'API key', subscription: false }], connected: credentials.has('anthropic') },
+        ...customEndpoints.values(),
       ];
+    },
+    async saveCustomEndpoint(input: unknown, providerId?: string) {
+      const data = input as { name?: string; baseUrl?: string; apiType?: PiProviderOption['apiType']; models?: string[] };
+      if (!data.name?.trim() || !data.baseUrl?.trim() || !data.models?.length) {
+        throw new PiCustomEndpointValidationError('Custom endpoint details are incomplete.');
+      }
+      const id = providerId ?? 'custom-test-123456';
+      const provider: PiProviderOption = {
+        id,
+        name: data.name.trim(),
+        authMethods: [{ type: 'api_key', label: 'API key', subscription: false }],
+        connected: true,
+        custom: true,
+        baseUrl: data.baseUrl.trim(),
+        apiType: data.apiType ?? 'openai-completions',
+        models: data.models,
+      };
+      customEndpoints.set(id, provider);
+      return provider;
     },
     async listModels(providerId?: string) {
       return providerId ? [{ providerId, id: 'model-one', name: 'Model One', contextWindow: 128000, reasoning: true, input: ['text'] }] : [];
@@ -82,5 +105,49 @@ describe('Pi provider routes', () => {
 
     const disconnected = await app.request('/providers/anthropic', { method: 'DELETE' });
     assert.equal(disconnected.status, 200);
+  });
+
+  it('creates and updates custom endpoints and returns validation errors', async () => {
+    const app = createPiProviderRoutes({ runner: mockRunner() });
+    const createResponse = await app.request('/providers/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Local Lab',
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        apiType: 'openai-completions',
+        apiKey: 'sk-test-secret',
+        models: ['llama3.1:8b'],
+      }),
+    });
+    assert.equal(createResponse.status, 201);
+    const created = await createResponse.json() as { provider: PiProviderOption };
+    assert.equal(created.provider.custom, true);
+    assert.equal(created.provider.id, 'custom-test-123456');
+    assert.deepEqual(created.provider.models, ['llama3.1:8b']);
+
+    const updateResponse = await app.request('/providers/custom/custom-test-123456', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Updated Lab',
+        baseUrl: 'https://example.test/v1',
+        apiType: 'openai-responses',
+        models: ['new-model'],
+      }),
+    });
+    assert.equal(updateResponse.status, 200);
+    const updated = await updateResponse.json() as { provider: PiProviderOption };
+    assert.equal(updated.provider.name, 'Updated Lab');
+    assert.equal(updated.provider.apiType, 'openai-responses');
+
+    const invalidResponse = await app.request('/providers/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: '' }),
+    });
+    assert.equal(invalidResponse.status, 400);
+    const invalid = await invalidResponse.json() as { error: string };
+    assert.match(invalid.error, /incomplete/i);
   });
 });

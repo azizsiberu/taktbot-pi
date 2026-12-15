@@ -16,6 +16,7 @@ import {
 
 interface FakeProviderRequest {
   provider: string;
+  authorization?: string;
   body: Record<string, unknown>;
 }
 
@@ -53,7 +54,11 @@ async function startFakeProviderServer(): Promise<FakeServer> {
       } catch {
         body = {};
       }
-      requests.push({ provider, body });
+      requests.push({
+        provider,
+        ...(typeof req.headers.authorization === 'string' ? { authorization: req.headers.authorization } : {}),
+        body,
+      });
       const messages = Array.isArray(body.messages) ? body.messages as Array<Record<string, unknown>> : [];
       const allUser = messages.filter((message) => message.role === 'user').map((message) => contentText(message.content)).join('\n');
       const toolMessages = messages.filter((message) => message.role === 'tool');
@@ -269,6 +274,49 @@ test('PiRunner streams SSE, executes confined built-in tools, records traces and
     );
     assert.equal(sessionContents.includes('test-key-a'), false);
     assert.equal(JSON.stringify(events).includes('test-key-a'), false);
+  } finally {
+    sqlite.close();
+    await server.close();
+    cleanupDir(baseDir);
+  }
+});
+
+test('PiRunner uses a custom endpoint and sends its encrypted API key', async () => {
+  const server = await startFakeProviderServer();
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-pi-custom-run-'));
+  const { db, sqlite } = createDatabase(path.join(baseDir, 'takt.db'));
+  try {
+    await seedCredentials(db, baseDir);
+    const workspace = path.join(baseDir, 'bots', 'custom');
+    fs.mkdirSync(workspace, { recursive: true });
+    const runner = makeRunner({ db, baseDir, serverUrl: server.url });
+    const apiKey = 'sk-custom-run-secret-1234567890';
+    const endpoint = await runner.saveCustomEndpoint({
+      name: 'Custom Lab',
+      baseUrl: server.url,
+      apiType: 'openai-completions',
+      apiKey,
+      models: ['custom-model'],
+    });
+    assert.equal(endpoint.custom, true);
+    const bot = makeBot({ id: 'bot_custom', handle: '@custom', cwd: workspace, providerId: endpoint.id, modelId: 'custom-model' });
+    const events: TaktSseEvent[] = [];
+    const result = await runner.run({
+      runId: 'run_custom_1',
+      roomId: 'room_custom',
+      messageId: 'msg_custom',
+      bot,
+      prompt: 'hello custom endpoint',
+      conversationId: null,
+      printTimeout: '30',
+      onEvent: (event) => events.push(event),
+    });
+    assert.equal(result.status, 'done', result.errorMessage ?? '');
+    assert.match(result.contentMd, /Hello from custom-model/);
+    const request = server.requests.at(-1);
+    assert.equal(request?.body.model, 'custom-model');
+    assert.equal(request?.authorization, `Bearer ${apiKey}`);
+    assert.equal(JSON.stringify(events).includes(apiKey), false);
   } finally {
     sqlite.close();
     await server.close();

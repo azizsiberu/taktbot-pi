@@ -67,15 +67,35 @@ export interface PiAuthMethod {
   subscription: boolean;
 }
 
+export type PiCustomApiType =
+  | 'openai-completions'
+  | 'openai-responses'
+  | 'anthropic-messages'
+  | 'google-generative-ai'
+  | 'mistral-conversations';
+
+export interface PiCustomEndpointInput {
+  name: string;
+  baseUrl: string;
+  apiType: PiCustomApiType;
+  apiKey?: string;
+  models: string[];
+}
+
 export interface PiProviderOption {
   id: string;
   name: string;
   authMethods: PiAuthMethod[];
   connected: boolean;
+  custom?: boolean;
+  baseUrl?: string;
+  apiType?: PiCustomApiType;
+  models?: string[];
 }
 
 export interface PiModelOption {
   providerId: string;
+  providerName?: string;
   id: string;
   name: string;
   contextWindow: number;

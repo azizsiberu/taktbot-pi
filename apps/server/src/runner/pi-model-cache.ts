@@ -3,6 +3,7 @@ import type { Credential } from '@earendil-works/pi-ai';
 
 export interface CachedPiModel {
   providerId: string;
+  providerName: string;
   id: string;
   name: string;
   contextWindow: number;

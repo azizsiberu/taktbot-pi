@@ -2,7 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { ActiveRunInfo, MessageSegment, TaktSseEvent, TokenUsage, ToolTraceItem } from '@takt/shared';
+import type {
+  ActiveRunInfo,
+  MessageSegment,
+  PiModelOption,
+  PiProviderOption,
+  TaktSseEvent,
+  TokenUsage,
+  ToolTraceItem,
+} from '@takt/shared';
 import {
   createAgentSession,
   DefaultResourceLoader,
@@ -20,6 +28,13 @@ import { connectPiComposioTools, type PiComposioToolBridge } from './pi-composio
 import { preparePiAttachments } from './pi-attachments.js';
 import { PiModelDiscoveryCache } from './pi-model-cache.js';
 import { createPiBuiltinTools, createPiPermissionExtension } from './pi-builtin-tools.js';
+import {
+  deleteStoredCustomPiEndpoint,
+  getStoredCustomPiEndpoint,
+  listStoredCustomPiEndpoints,
+  registerCustomPiProviders,
+  upsertCustomPiEndpoint,
+} from '../services/pi-custom-providers.js';
 
 interface PiRunnerOptions {
   agentDir: string;
@@ -361,31 +376,43 @@ export class PiRunner implements AgentRunner {
   private readonly modelCache = new PiModelDiscoveryCache();
   private readonly runtimeFactory?: () => Promise<ModelRuntime>;
 
-  async listProviders(): Promise<Array<{ id: string; name: string; authMethods: Array<{ type: 'api_key' | 'oauth'; label: string; subscription: boolean }>; connected: boolean }>> {
+  async listProviders(): Promise<PiProviderOption[]> {
     const runtime = await this.createRuntime();
     try {
-      return runtime.getProviders().map((provider) => ({
-        id: provider.id,
-        name: provider.name,
-        authMethods: [
-          ...(provider.auth.apiKey?.login ? [{ type: 'api_key' as const, label: provider.auth.apiKey.name, subscription: false }] : []),
-          ...(provider.auth.oauth ? [{ type: 'oauth' as const, label: provider.auth.oauth.name, subscription: Boolean(provider.auth.oauth.isSubscription) }] : []),
-        ],
-        connected: runtime.getProviderAuthStatus(provider.id).configured,
-      }));
+      const customEndpoints = new Map(
+        listStoredCustomPiEndpoints(this.db, this.sessionSecret).map((endpoint) => [endpoint.id, endpoint])
+      );
+      return runtime.getProviders().map((provider) => {
+        const custom = customEndpoints.get(provider.id);
+        return {
+          id: provider.id,
+          name: provider.name,
+          authMethods: [
+            ...(provider.auth.apiKey?.login ? [{ type: 'api_key' as const, label: provider.auth.apiKey.name, subscription: false }] : []),
+            ...(provider.auth.oauth ? [{ type: 'oauth' as const, label: provider.auth.oauth.name, subscription: Boolean(provider.auth.oauth.isSubscription) }] : []),
+          ],
+          connected: runtime.getProviderAuthStatus(provider.id).configured,
+          ...(custom ? {
+            custom: true,
+            baseUrl: custom.baseUrl,
+            apiType: custom.apiType,
+            models: custom.models.map((model) => model.id),
+          } : {}),
+        };
+      });
     } finally {
       await runtime.settleCredentialWrites();
     }
   }
 
-  async listModels(providerId?: string, options?: { force?: boolean }): Promise<Array<{ providerId: string; id: string; name: string; contextWindow: number; reasoning: boolean; input: string[] }>> {
+  async listModels(providerId?: string, options?: { force?: boolean }): Promise<PiModelOption[]> {
     const runtime = await this.createRuntime();
     const credentialStore = new EncryptedPiCredentialStore(this.db, this.sessionSecret);
     try {
       const providers = runtime.getProviders().filter((provider) =>
         (!providerId || provider.id === providerId) && runtime.getProviderAuthStatus(provider.id).configured
       );
-      const result: Array<{ providerId: string; id: string; name: string; contextWindow: number; reasoning: boolean; input: string[] }> = [];
+      const result: PiModelOption[] = [];
       for (const provider of providers) {
         const credential = await credentialStore.read(provider.id);
         if (!credential) continue;
@@ -393,6 +420,7 @@ export class PiRunner implements AgentRunner {
           const available = await runtime.getAvailable(provider.id);
           return available.map((model) => ({
             providerId: model.provider,
+            providerName: provider.name,
             id: model.id,
             name: model.name,
             contextWindow: model.contextWindow,
@@ -410,6 +438,28 @@ export class PiRunner implements AgentRunner {
 
   private invalidateProviderModelCache(providerId: string): void {
     this.modelCache.invalidateProvider(providerId);
+  }
+
+  async saveCustomEndpoint(input: unknown, providerId?: string): Promise<PiProviderOption> {
+    const credentials = new EncryptedPiCredentialStore(this.db, this.sessionSecret);
+    const saved = await upsertCustomPiEndpoint({
+      db: this.db,
+      sessionSecret: this.sessionSecret,
+      credentials,
+      input,
+      providerId,
+    });
+    this.invalidateProviderModelCache(saved.id);
+    return {
+      id: saved.id,
+      name: saved.name,
+      authMethods: [{ type: 'api_key', label: `${saved.name} API key`, subscription: false }],
+      connected: true,
+      custom: true,
+      baseUrl: saved.baseUrl,
+      apiType: saved.apiType,
+      models: saved.models.map((model) => model.id),
+    };
   }
 
   async login(providerId: string, authType: 'api_key' | 'oauth', interaction: Parameters<ModelRuntime['login']>[2]): Promise<{ providerId: string; credentialType: 'api_key' | 'oauth' }> {
@@ -430,23 +480,39 @@ export class PiRunner implements AgentRunner {
   }
 
   async logout(providerId: string): Promise<void> {
+    const custom = getStoredCustomPiEndpoint(this.db, this.sessionSecret, providerId);
     const runtime = await this.createRuntime();
+    const credentialStore = new EncryptedPiCredentialStore(this.db, this.sessionSecret);
     try {
-      await runtime.logout(providerId);
+      if (runtime.getProvider(providerId)) {
+        await runtime.logout(providerId);
+      } else if (!custom) {
+        throw new Error('Unknown provider.');
+      }
+    } catch (error) {
+      if (!custom) throw error;
     } finally {
+      if (custom) {
+        await credentialStore.delete(providerId);
+        deleteStoredCustomPiEndpoint(this.db, this.sessionSecret, providerId);
+      }
       await runtime.settleCredentialWrites();
       this.invalidateProviderModelCache(providerId);
     }
   }
 
-  private createRuntime(): Promise<ModelRuntime> {
-    if (this.runtimeFactory) return this.runtimeFactory();
-    return ModelRuntime.create({
-      credentials: new EncryptedPiCredentialStore(this.db, this.sessionSecret),
-      authPath: path.join(this.agentDir, 'auth.json'),
-      modelsPath: null,
-      allowModelNetwork: false,
-    });
+  private async createRuntime(): Promise<ModelRuntime> {
+    const runtime = this.runtimeFactory
+      ? await this.runtimeFactory()
+      : await ModelRuntime.create({
+        credentials: new EncryptedPiCredentialStore(this.db, this.sessionSecret),
+        authPath: path.join(this.agentDir, 'auth.json'),
+        modelsPath: null,
+        allowModelNetwork: false,
+      });
+    const customEndpoints = listStoredCustomPiEndpoints(this.db, this.sessionSecret);
+    if (customEndpoints.length > 0) registerCustomPiProviders(runtime, customEndpoints);
+    return runtime;
   }
 
   constructor(options: PiRunnerOptions) {

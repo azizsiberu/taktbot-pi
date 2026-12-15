@@ -541,7 +541,7 @@ export function ComposerDock({
               {groupedPiModels.length ? groupedPiModels.map(([providerId, options]) => (
                   <div key={providerId} className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5">
                     <div className="px-2.5 pb-1 font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                      {providerId}
+                      {options[0]?.providerName ?? providerId}
                     </div>
                     {options.map((model) => {
                       const selected = activeBot.providerId === model.providerId && activeBot.modelId === model.id;
