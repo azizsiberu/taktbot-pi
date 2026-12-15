@@ -363,7 +363,7 @@ export function App() {
 
   useEffect(() => {
     const appTitle = branding.appName.trim() || DEFAULT_APP_NAME;
-    document.title = `${appTitle} â€” Multi-Bot Agent Workspace`;
+    document.title = `${appTitle} - Multi-Bot Agent Workspace`;
 
     const href = branding.faviconUrl || '/favicon.svg';
     let iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -1510,7 +1510,7 @@ export function App() {
             taskId: del.taskId!,
             taskRoomId: del.taskRoomId!,
             botHandle: targetBot?.handle ?? '@bot',
-            label: liveStep || 'Working on delegated task in backgroundâ€¦',
+            label: liveStep || 'Working on delegated task in background...',
             startedAt: remoteRun?.startedAt ?? m.createdAt,
             runId: remoteRun?.runId ?? null,
           };
@@ -1664,7 +1664,7 @@ export function App() {
   if (authState === 'checking') {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#0A0A0A]">
-        <span className="font-mono-tabular text-[12px] text-[#5C5C5C]">Connecting to Taktâ€¦</span>
+        <span className="font-mono-tabular text-[12px] text-[#5C5C5C]">Connecting to Takt...</span>
       </div>
     );
   }
@@ -1697,7 +1697,7 @@ export function App() {
               className={`h-4 w-4 ${recheckingConnection ? 'animate-spin' : ''}`}
               strokeWidth={1.7}
             />
-            <span>{recheckingConnection ? 'Connectingâ€¦' : 'Try Reconnecting'}</span>
+            <span>{recheckingConnection ? 'Connecting...' : 'Try Reconnecting'}</span>
           </button>
         </div>
       </div>

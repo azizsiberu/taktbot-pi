@@ -206,8 +206,8 @@ describe('personal room policy and delegation labels', () => {
       primary: 'Message to Ops',
       secondary: 'from Coder',
     });
-    assert.equal(formatDelegationLabel(handoff, names), 'Message to Ops Â· from Coder');
-    assert.equal(formatDelegationLabel(result, names), 'Message from Ops Â· to Coder');
+    assert.equal(formatDelegationLabel(handoff, names), 'Message to Ops - from Coder');
+    assert.equal(formatDelegationLabel(result, names), 'Message from Ops - to Coder');
     assert.equal(
       mapMessageDelegation({
         delegationKind: null,
@@ -726,10 +726,10 @@ describe('personal chat isolation and delegation markers', () => {
       assert.ok(delegatedResult, 'delegate result should be Message from the worker');
 
       const exported = await (await app.request(`/api/rooms/${group.id}/export`)).text();
-      assert.match(exported, /Message to Ops Â· from Coder/);
-      assert.match(exported, /Message from Ops Â· to Coder/);
-      assert.match(exported, /Message to Ops Â· from Chief of Staff/);
-      assert.match(exported, /Message from Ops Â· to Chief of Staff/);
+      assert.match(exported, /Message to Ops - from Coder/);
+      assert.match(exported, /Message from Ops - to Coder/);
+      assert.match(exported, /Message to Ops - from Chief of Staff/);
+      assert.match(exported, /Message from Ops - to Chief of Staff/);
 
       db.insert(messages)
         .values({

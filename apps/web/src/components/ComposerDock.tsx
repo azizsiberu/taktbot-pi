@@ -413,10 +413,10 @@ export function ComposerDock({
 
   const placeholderText =
     room?.id === 'room_hq'
-      ? 'Message Chief of Staffâ€¦'
+      ? 'Message Chief of Staff...'
       : room?.type === 'group'
-        ? `Message ${room.title}â€¦`
-        : `Message ${activeBot?.name ?? 'bot'}â€¦`;
+        ? `Message ${room.title}...`
+        : `Message ${activeBot?.name ?? 'bot'}...`;
 
   return (
     <div className="bg-[var(--bg-canvas)] px-3 pt-2 pb-safe sm:px-6 sm:pb-4">
@@ -733,7 +733,7 @@ export function ComposerDock({
                 {uploading && (
                   <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[12px] text-[var(--text-secondary)]">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]" />
-                    <span>Uploadingâ€¦</span>
+                    <span>Uploading...</span>
                   </div>
                 )}
               </div>
@@ -756,9 +756,9 @@ export function ComposerDock({
               disabled={!room}
               placeholder={
                 dragActive
-                  ? 'Drop files or images hereâ€¦'
+                  ? 'Drop files or images here...'
                   : attachments.length > 0
-                    ? 'Add a captionâ€¦'
+                    ? 'Add a caption...'
                     : placeholderText
               }
               title={

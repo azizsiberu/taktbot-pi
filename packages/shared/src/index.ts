@@ -421,7 +421,7 @@ export function formatDelegationLabel(
   botLabel: (botId: string) => string
 ): string {
   const parts = delegationBadgeParts(delegation, botLabel);
-  return `${parts.primary} Â· ${parts.secondary}`;
+  return `${parts.primary} - ${parts.secondary}`;
 }
 
 export interface Message {
@@ -959,7 +959,7 @@ export const SKILL_TEMPLATES: BotSkill[] = [
     content: [
       '# Meeting Notes',
       '',
-      '1. Summarize key decisions in 3â€“5 bullet points.',
+      '1. Summarize key decisions in 3-5 bullet points.',
       '2. List action items with explicit owner (`@handle`) and target milestone.',
       '3. Highlight open questions or blockers separately.',
     ].join('\n'),

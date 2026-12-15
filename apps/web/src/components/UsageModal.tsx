@@ -13,9 +13,9 @@ interface UsageModalProps {
 }
 
 function formatReset(iso: string | null): string {
-  if (!iso) return 'â€”';
+  if (!iso) return '-';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'â€”';
+  if (Number.isNaN(d.getTime())) return '-';
   const diffMs = d.getTime() - Date.now();
   if (diffMs <= 0) return 'Resetting soon';
   const mins = Math.round(diffMs / 60_000);
@@ -130,7 +130,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
 
             {loading && !usage ? (
               <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 font-mono-tabular text-[12px] text-[var(--text-muted)]">
-                Loading provider account usageâ€¦
+                Loading provider account usage...
               </div>
             ) : usage && usage.quotas.length > 0 ? (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -245,7 +245,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
                             {formatTokens(b.totalTokens)} tok
                           </div>
                           <div className="text-[10.5px] text-[var(--text-muted)]">
-                            {b.runs} run{b.runs === 1 ? '' : 's'} Â· in {formatTokens(b.inputTokens)} / out{' '}
+                            {b.runs} run{b.runs === 1 ? '' : 's'} - in {formatTokens(b.inputTokens)} / out{' '}
                             {formatTokens(b.outputTokens)}
                           </div>
                         </div>

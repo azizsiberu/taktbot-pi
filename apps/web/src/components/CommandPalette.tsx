@@ -115,7 +115,7 @@ export function CommandPalette({
       list.push({
         id: `bot-${bot.id}`,
         group: 'Bots',
-        label: `${bot.handle} â€” ${bot.name}`,
+        label: `${bot.handle} - ${bot.name}`,
         hint: bot.permissionMode,
         dotColor: bot.color,
         onSelect: () => {
@@ -210,7 +210,7 @@ export function CommandPalette({
         id: 'action-toggle-inspector',
         group: 'Actions',
         label: 'Toggle right inspector',
-        hint: 'âŒ˜I',
+        hint: '⌘I',
         onSelect: () => {
           onToggleInspector();
           onClose();
@@ -262,7 +262,7 @@ export function CommandPalette({
       id: `kb-${entry.id}`,
       group: 'Knowledge Base',
       label: entry.title,
-      hint: `${entry.scope}${entry.pinned ? ' Â· pinned' : ''}`,
+      hint: `${entry.scope}${entry.pinned ? ' - pinned' : ''}`,
       onSelect: () => {
         onClose();
         onOpenKnowledge(entry.id);
@@ -336,7 +336,7 @@ export function CommandPalette({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to bot, room, or actionâ€¦"
+            placeholder="Jump to bot, room, or action..."
             className="w-full bg-transparent text-[14px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
           />
           <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">

@@ -167,7 +167,7 @@ export function extractLiveThoughtSnippet(thoughts: string | null | undefined): 
     .filter((l) => l.length >= 6);
   if (lines.length === 0) return null;
   const last = lines[lines.length - 1];
-  return last.length > 68 ? `${last.slice(0, 65).trimEnd()}â€¦` : last;
+  return last.length > 68 ? `${last.slice(0, 65).trimEnd()}...` : last;
 }
 
 export function describeMessageLiveActivity(opts: {

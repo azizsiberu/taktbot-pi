@@ -188,7 +188,7 @@ function RailInner({
     (chiefBot ? runningBotIds.has(chiefBot.id) : false) ||
     hqThreads.some((r) => runningRoomIds.has(r.id));
   const hqPreview = hqRunning
-    ? 'Running verificationâ€¦'
+    ? 'Running verification...'
     : stripMarkdownPreview(
         latestHqThread?.lastMessagePreview || chiefBot?.tagline || 'Chief orchestrator'
       );
@@ -353,10 +353,10 @@ function RailInner({
         >
           <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-muted)]">
-            Search or jump toâ€¦
+            Search or jump to...
           </span>
           <kbd className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-[var(--text-secondary)]">
-            âŒ˜K
+            ⌘K
           </kbd>
         </button>
       </div>
@@ -582,7 +582,7 @@ function RailInner({
               const isRunning = anyRunning || runningRoomIds.has(room.id);
               const unread = totalUnread;
               const leadBot = rootRoom.defaultBotId ? botsById.get(rootRoom.defaultBotId) : null;
-              const fallbackSubtitle = `${room.participantBotIds.length} bots${room.autoRelay ? ' Â· Auto-Relay' : ''}`;
+              const fallbackSubtitle = `${room.participantBotIds.length} bots${room.autoRelay ? ' - Auto-Relay' : ''}`;
               const preview = room.lastMessagePreview
                 ? stripMarkdownPreview(room.lastMessagePreview)
                 : fallbackSubtitle;

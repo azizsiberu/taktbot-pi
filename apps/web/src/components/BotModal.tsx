@@ -256,7 +256,7 @@ export function BotModal({ bot, piModels, onOpenProviders, onClose, onCreate, on
               rows={3}
               value={systemRules}
               onChange={(e) => setSystemRules(e.target.value)}
-              placeholder="Define tone, constraints, and domain expertise for this botâ€¦"
+              placeholder="Define tone, constraints, and domain expertise for this bot..."
               className="w-full resize-none rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-[13px] leading-[1.5] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
             />
           </div>
@@ -295,7 +295,7 @@ export function BotModal({ bot, piModels, onOpenProviders, onClose, onCreate, on
                 disabled={saving}
                 className="rounded-[6px] bg-[#0099FF] px-4 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-50"
               >
-                {saving ? 'Savingâ€¦' : isEdit ? 'Save Changes' : 'Create Bot'}
+                {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Bot'}
               </button>
             </div>
           </div>
