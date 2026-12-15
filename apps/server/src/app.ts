@@ -7,6 +7,8 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import type { ServerConfig } from './config.js';
 import type { TaktDb } from './db/index.js';
 import { AgyRunner } from './runner/agy-runner.js';
+import { PiRunner } from './runner/pi-runner.js';
+import type { AgentRunner } from './runner/runner.js';
 import { SessionQueue } from './runner/queue.js';
 import { StreamHub } from './runner/stream-hub.js';
 import { MessageDispatcher } from './services/dispatcher.js';
@@ -27,6 +29,7 @@ import { createRoomsRoutes } from './routes/rooms.js';
 import { createRunsRoutes } from './routes/runs.js';
 import { createPluginsRoutes } from './routes/plugins.js';
 import { createModelsRoutes } from './routes/models.js';
+import { createPiProviderRoutes } from './routes/pi-providers.js';
 import { createUsageRoutes } from './routes/usage.js';
 import { createConnectionRoutes } from './routes/connection.js';
 import { createSecretsRoutes } from './routes/secrets.js';
@@ -51,9 +54,11 @@ import type { UpdateAgyConnectionInput } from '@takt/shared';
 export interface TaktAppContext {
   app: Hono;
   runner: AgyRunner;
+  agentRunner: AgentRunner;
   queue: SessionQueue;
   streamHub: StreamHub;
   dispatcher: MessageDispatcher;
+  shutdown(): Promise<void>;
 }
 
 export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktAppContext {
@@ -65,6 +70,15 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   const runner = new AgyRunner({
     connection: initialConnection,
   });
+  const piRunner = new PiRunner({
+    agentDir: path.join(opts.config.dataDir, 'pi'),
+    sessionDir: path.join(opts.config.dataDir, 'pi-sessions'),
+    db: opts.db,
+    sessionSecret,
+    apiUrl: `http://127.0.0.1:${opts.config.port}`,
+    internalToken: opts.config.internalToken,
+  });
+  const agentRunner: AgentRunner = opts.config.agentRuntime === 'pi' ? piRunner : runner;
   const queue = new SessionQueue();
   const streamHub = new StreamHub();
   const secretRequestHub = new SecretRequestHub(streamHub);
@@ -73,7 +87,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   syncSecretFiles(opts.db, sessionSecret, opts.config.dataDir);
   const dispatcher = new MessageDispatcher({
     db: opts.db,
-    runner,
+    runner: agentRunner,
     queue,
     streamHub,
     printTimeout: opts.config.printTimeout,
@@ -85,7 +99,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   });
   const routineScheduler = new RoutineScheduler({
     db: opts.db,
-    runner,
+    runner: agentRunner,
     streamHub,
     dispatcher,
     printTimeout: opts.config.printTimeout,
@@ -125,6 +139,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   });
 
   app.use('/api/*', createAuthMiddleware(opts.db, opts.config, sessionSecret));
+  app.route('/api/pi', createPiProviderRoutes({ runner: piRunner }));
 
   // Auth routes (First-User Owner Setup -> Registration Permanently Closed)
   app.get('/api/auth/status', (c) => {
@@ -165,7 +180,6 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
         try {
           await connectComposioApiKey({
             db: opts.db,
-            runner,
             sessionSecret,
             apiKey: body.composioApiKey.trim(),
           });
@@ -267,7 +281,13 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     });
   });
 
-  app.route('/api/health', createHealthRoutes({ config: opts.config, runner, startedAtMs }));
+  app.route('/api/health', createHealthRoutes({
+    config: opts.config,
+    runner: agentRunner,
+    agentRuntime: opts.config.agentRuntime ?? 'agy',
+    legacyAgyRunner: (opts.config.agentRuntime ?? 'agy') === 'agy' ? runner : undefined,
+    startedAtMs,
+  }));
   app.route('/api/connection', createConnectionRoutes({ db: opts.db, runner }));
   app.route(
     '/api/bots',
@@ -287,10 +307,10 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       internalToken: opts.config.internalToken,
     })
   );
-  app.route('/api/runs', createRunsRoutes({ runner, streamHub, dispatcher }));
+  app.route('/api/runs', createRunsRoutes({ runner: agentRunner, streamHub, dispatcher }));
   app.route('/api/plugins', createPluginsRoutes({ db: opts.db, runner }));
   app.route('/api/models', createModelsRoutes({ runner }));
-  app.route('/api/usage', createUsageRoutes({ db: opts.db, runner }));
+  app.route('/api/usage', createUsageRoutes({ db: opts.db, runner: agentRunner }));
   app.route(
     '/api/secrets',
     createSecretsRoutes({
@@ -305,7 +325,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   app.route('/api/jobs', createJobsRoutes({ jobManager }));
   app.route(
     '/api/composio',
-    createComposioRoutes({ db: opts.db, runner, sessionSecret })
+    createComposioRoutes({ db: opts.db, sessionSecret })
   );
   app.route('/api/branding', createBrandingRoutes({ db: opts.db, dataDir: opts.config.dataDir }));
   app.route(
@@ -390,5 +410,17 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     return c.json({ error: err.message || 'Internal server error' }, 500);
   });
 
-  return { app, runner, queue, streamHub, dispatcher };
+  return {
+    app,
+    runner,
+    agentRunner,
+    queue,
+    streamHub,
+    dispatcher,
+    async shutdown() {
+      routineScheduler.stop();
+      jobManager.shutdownAll();
+      await piRunner.shutdown();
+    },
+  };
 }

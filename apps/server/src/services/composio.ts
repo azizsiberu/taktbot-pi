@@ -1,60 +1,18 @@
 import crypto from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type {
   ComposioCatalogResponse,
   ComposioStatusResponse,
   ComposioToolkitItem,
 } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
-import { appMeta } from '../db/schema.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
-import { deleteGlobalMcpEntry, upsertGlobalMcpEntry } from './plugin-connections.js';
+import { appMeta, bots, composioBotToolkits } from '../db/schema.js';
 
-const COMPOSIO_API_BASE = 'https://backend.composio.dev/api/v3';
+const COMPOSIO_API_BASE = 'https://backend.composio.dev/api/v3.1';
 const COMPOSIO_META_KEY = 'composio_config';
-const COMPOSIO_MCP_KEY = 'takt-composio';
+
 const DEFAULT_USER_ID = 'takt-owner';
 
-/**
- * Toolkits already covered natively by official `agy` plugins (Google Workspace,
- * Notion, Cloudflare, ClickUp, Chrome DevTools). Excluded from the Composio
- * catalog to prevent duplicate/confusing connections.
- */
-export const EXCLUDED_NATIVE_AGY_SLUGS = new Set([
-  'gmail',
-  'gdrive',
-  'gdocs',
-  'gsheets',
-  'gslides',
-  'gcalendar',
-  'googledrive',
-  'googledocs',
-  'googlesheets',
-  'googleslides',
-  'googlecalendar',
-  'googlemeet',
-  'googlechat',
-  'googleworkspace',
-  'google_workspace',
-  'google_drive',
-  'google_docs',
-  'google_sheets',
-  'google_slides',
-  'google_calendar',
-  'google_meet',
-  'google_chat',
-  'notion',
-  'cloudflare',
-  'clickup',
-  'chrome_devtools',
-  'chromedevtools',
-]);
-
-export function isExcludedNativeSlug(slug: string): boolean {
-  const norm = slug.trim().toLowerCase().replace(/-/g, '_');
-  const compact = norm.replace(/_/g, '');
-  return EXCLUDED_NATIVE_AGY_SLUGS.has(norm) || EXCLUDED_NATIVE_AGY_SLUGS.has(compact);
-}
 
 export function normalizeComposioCategory(raw?: string | null, slug?: string): string {
   const s = (slug ?? '').trim().toLowerCase();
@@ -219,10 +177,14 @@ interface StoredComposioConfig {
   apiKeyIv: string;
   apiKeyHint: string;
   userId: string;
-  sessionId: string | null;
-  mcpUrl: string | null;
+  sessionIdEnc?: string | null;
+  sessionIdIv?: string | null;
+  mcpUrlEnc?: string | null;
+  mcpUrlIv?: string | null;
   mcpHeadersEnc?: string | null;
   mcpHeadersIv?: string | null;
+  sessionId?: string | null;
+  mcpUrl?: string | null;
   connectedAt: string;
   lastError?: string | null;
 }
@@ -268,14 +230,157 @@ function loadStoredConfig(db: TaktDb): StoredComposioConfig | null {
   }
 }
 
+function loadAndMigrateStoredConfig(db: TaktDb, sessionSecret: string): StoredComposioConfig | null {
+  const cfg = loadStoredConfig(db);
+  if (!cfg) return null;
+  if (cfg.sessionId || cfg.mcpUrl) {
+    const sessionIdBox = cfg.sessionId && !cfg.sessionIdEnc
+      ? encryptText(cfg.sessionId, sessionSecret)
+      : null;
+    const mcpUrlBox = cfg.mcpUrl && !cfg.mcpUrlEnc
+      ? encryptText(cfg.mcpUrl, sessionSecret)
+      : null;
+    const migrated = {
+      ...cfg,
+      ...(sessionIdBox ? { sessionIdEnc: sessionIdBox.enc, sessionIdIv: sessionIdBox.iv } : {}),
+      ...(mcpUrlBox ? { mcpUrlEnc: mcpUrlBox.enc, mcpUrlIv: mcpUrlBox.iv } : {}),
+    };
+    saveStoredConfig(db, migrated);
+    return migrated;
+  }
+  return cfg;
+}
+
 function saveStoredConfig(db: TaktDb, cfg: StoredComposioConfig): void {
+  const { sessionId: _legacySessionId, mcpUrl: _legacyMcpUrl, ...safeConfig } = cfg;
   db.insert(appMeta)
-    .values({ key: COMPOSIO_META_KEY, value: JSON.stringify(cfg) })
+    .values({ key: COMPOSIO_META_KEY, value: JSON.stringify(safeConfig) })
     .onConflictDoUpdate({
       target: appMeta.key,
-      set: { value: JSON.stringify(cfg) },
+      set: { value: JSON.stringify(safeConfig) },
     })
     .run();
+}
+
+function optsAuthorizedBotIds(db: TaktDb, toolkitSlug: string): string[] {
+  return db
+    .select({ botId: composioBotToolkits.botId })
+    .from(composioBotToolkits)
+    .where(eq(composioBotToolkits.toolkitSlug, toolkitSlug))
+    .all()
+    .map((row) => row.botId);
+}
+
+function readStoredValue(
+  enc: string | null | undefined,
+  iv: string | null | undefined,
+  legacyValue: string | null | undefined,
+  sessionSecret: string
+): string | null {
+  if (enc && iv) return decryptText(enc, iv, sessionSecret);
+  return legacyValue ?? null;
+}
+
+export interface ComposioRuntimeConnection {
+  url: string;
+  headers: Record<string, string>;
+  toolkitSlugs: string[];
+}
+
+export async function getComposioRuntimeConnection(opts: {
+  db: TaktDb;
+  sessionSecret: string;
+  botId: string;
+}): Promise<ComposioRuntimeConnection | null> {
+  const toolkitSlugs = opts.db
+    .select({ toolkitSlug: composioBotToolkits.toolkitSlug })
+    .from(composioBotToolkits)
+    .where(eq(composioBotToolkits.botId, opts.botId))
+    .all()
+    .map((row) => row.toolkitSlug);
+  if (toolkitSlugs.length === 0) return null;
+
+  const cfg = loadAndMigrateStoredConfig(opts.db, opts.sessionSecret);
+  if (!cfg) return null;
+  const apiKey = decryptText(cfg.apiKeyEnc, cfg.apiKeyIv, opts.sessionSecret);
+  const connectedMap = await fetchConnectedAccountsMap(apiKey, cfg.userId || DEFAULT_USER_ID);
+  const activeToolkitSlugs = toolkitSlugs.filter((slug) => connectedMap.has(slug));
+  if (activeToolkitSlugs.length === 0) return null;
+
+  const session = await createComposioSession(apiKey, cfg.userId || DEFAULT_USER_ID, activeToolkitSlugs);
+  return { url: session.mcpUrl, headers: session.mcpHeaders, toolkitSlugs: activeToolkitSlugs };
+}
+
+export async function refreshComposioRuntimeConnection(opts: {
+  db: TaktDb;
+  sessionSecret: string;
+  botId: string;
+}): Promise<ComposioRuntimeConnection | null> {
+  const cfg = loadAndMigrateStoredConfig(opts.db, opts.sessionSecret);
+  if (!cfg) return null;
+  const toolkitSlugs = opts.db
+    .select({ toolkitSlug: composioBotToolkits.toolkitSlug })
+    .from(composioBotToolkits)
+    .where(eq(composioBotToolkits.botId, opts.botId))
+    .all()
+    .map((row) => row.toolkitSlug);
+  if (toolkitSlugs.length === 0) return null;
+
+  const apiKey = decryptText(cfg.apiKeyEnc, cfg.apiKeyIv, opts.sessionSecret);
+  const connectedMap = await fetchConnectedAccountsMap(apiKey, cfg.userId || DEFAULT_USER_ID);
+  const activeToolkitSlugs = toolkitSlugs.filter((slug) => connectedMap.has(slug));
+  if (activeToolkitSlugs.length === 0) return null;
+
+  const refreshed = await createComposioSession(apiKey, cfg.userId || DEFAULT_USER_ID, activeToolkitSlugs);
+  return { url: refreshed.mcpUrl, headers: refreshed.mcpHeaders, toolkitSlugs: activeToolkitSlugs };
+}
+
+export function isComposioToolForToolkit(toolName: string, toolkitSlug: string): boolean {
+  const normalizedName = toolName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const normalizedSlug = toolkitSlug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  return Boolean(normalizedName && normalizedSlug && normalizedName.startsWith(`${normalizedSlug}_`));
+}
+
+export function isComposioToolkitAuthorized(db: TaktDb, botId: string, toolkitSlug: string): boolean {
+  return Boolean(db
+    .select({ botId: composioBotToolkits.botId })
+    .from(composioBotToolkits)
+    .where(and(
+      eq(composioBotToolkits.botId, botId),
+      eq(composioBotToolkits.toolkitSlug, toolkitSlug)
+    ))
+    .get());
+}
+
+export async function setComposioToolkitAccess(opts: {
+  db: TaktDb;
+  sessionSecret: string;
+  botId: string;
+  toolkitSlug: string;
+  enabled: boolean;
+}): Promise<void> {
+  const toolkitSlug = opts.toolkitSlug.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{1,100}$/.test(toolkitSlug)) throw new Error('Invalid Composio toolkit slug.');
+  if (!opts.db.select({ id: bots.id }).from(bots).where(eq(bots.id, opts.botId)).get()) {
+    throw new Error('Bot not found.');
+  }
+  if (opts.enabled) {
+    const cfg = loadAndMigrateStoredConfig(opts.db, opts.sessionSecret);
+    if (!cfg) throw new Error('Connect Composio before granting toolkit access.');
+    const apiKey = decryptText(cfg.apiKeyEnc, cfg.apiKeyIv, opts.sessionSecret);
+    const connected = await fetchConnectedAccountsMap(apiKey, cfg.userId || DEFAULT_USER_ID);
+    if (!connected.has(toolkitSlug)) throw new Error('Connect this toolkit in Composio before granting bot access.');
+    opts.db.insert(composioBotToolkits).values({
+      botId: opts.botId,
+      toolkitSlug,
+      createdAt: new Date().toISOString(),
+    }).onConflictDoNothing().run();
+  } else {
+    opts.db.delete(composioBotToolkits).where(and(
+      eq(composioBotToolkits.botId, opts.botId),
+      eq(composioBotToolkits.toolkitSlug, toolkitSlug)
+    )).run();
+  }
 }
 
 async function composioFetch<T>(
@@ -303,42 +408,43 @@ async function composioFetch<T>(
   }
 
   if (!res.ok) {
-    const msg =
-      (parsed as { message?: string; error?: string | { message?: string } })?.message ||
-      (typeof (parsed as { error?: unknown })?.error === 'string'
-        ? (parsed as { error: string }).error
-        : (parsed as { error?: { message?: string } })?.error?.message) ||
-      `Composio API error (${res.status})`;
-    throw new Error(msg);
+    throw new Error(`Composio API request failed (${res.status}).`);
   }
   return parsed as T;
 }
 
 async function createComposioSession(
   apiKey: string,
-  userId: string
+  userId: string,
+  toolkitSlugs?: string[]
 ): Promise<{ sessionId: string; mcpUrl: string; mcpHeaders: Record<string, string> }> {
-  const disableSlugs = Array.from(EXCLUDED_NATIVE_AGY_SLUGS);
-  let raw: Record<string, unknown>;
-  try {
-    raw = await composioFetch<Record<string, unknown>>(apiKey, '/tool_router/session', {
-      method: 'POST',
-      body: JSON.stringify({
-        user_id: userId,
-        toolkits: { disable: disableSlugs },
-      }),
-    });
-  } catch {
-    // Fallback if Composio rejects any unknown slug in disable list
-    raw = await composioFetch<Record<string, unknown>>(apiKey, '/tool_router/session', {
-      method: 'POST',
-      body: JSON.stringify({ user_id: userId }),
-    });
-  }
+  const raw = await composioFetch<Record<string, unknown>>(apiKey, '/tool_router/session', {
+    method: 'POST',
+    body: JSON.stringify({
+      user_id: userId,
+      ...(toolkitSlugs ? {
+        toolkits: { enable: toolkitSlugs },
+        manage_connections: { enable: false },
+        workbench: { enable: false },
+        proxy_execute: { enable: false },
+        search: { enable: true },
+        execute: { enable_multi_execute: true },
+      } : {}),
+    }),
+  });
 
   const sessionId = String(raw.session_id ?? raw.id ?? '').trim();
   const mcpObj = (raw.mcp ?? {}) as { url?: string; headers?: Record<string, string> };
   const mcpUrl = String(mcpObj.url ?? raw.mcp_url ?? 'https://connect.composio.dev/mcp').trim();
+  let parsedMcpUrl: URL;
+  try {
+    parsedMcpUrl = new URL(mcpUrl);
+  } catch {
+    throw new Error('Composio returned an invalid MCP endpoint.');
+  }
+  if (parsedMcpUrl.protocol !== 'https:' || parsedMcpUrl.username || parsedMcpUrl.password) {
+    throw new Error('Composio returned an insecure MCP endpoint.');
+  }
   const mcpHeaders: Record<string, string> = {
     ...(mcpObj.headers && typeof mcpObj.headers === 'object' ? mcpObj.headers : {}),
   };
@@ -347,7 +453,7 @@ async function createComposioSession(
   }
 
   if (!sessionId) {
-    throw new Error('Composio tidak mengembalikan session_id. Pastikan API Key memiliki izin Session Management.');
+    throw new Error('Composio did not return a session ID. Check that the API key has session management access.');
   }
   return { sessionId, mcpUrl, mcpHeaders };
 }
@@ -357,82 +463,79 @@ async function fetchConnectedAccountsMap(
   userId: string
 ): Promise<Map<string, string>> {
   const connected = new Map<string, string>();
-  try {
-    const data = await composioFetch<{
-      items?: Array<{
-        id?: string;
-        status?: string;
-        toolkit?: { slug?: string } | string;
-        appUniqueId?: string;
-        appName?: string;
-      }>;
-    }>(apiKey, `/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=100`);
+  const data = await composioFetch<{
+    items?: Array<{
+      id?: string;
+      status?: string;
+      toolkit?: { slug?: string } | string;
+      appUniqueId?: string;
+      appName?: string;
+    }>;
+  }>(apiKey, `/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=100`);
 
-    for (const item of data.items ?? []) {
-      const status = String(item.status ?? '').toUpperCase();
-      if (status && status !== 'ACTIVE' && status !== 'CONNECTED') continue;
-      const slug =
-        typeof item.toolkit === 'string'
-          ? item.toolkit
-          : item.toolkit?.slug ?? item.appName ?? item.appUniqueId ?? '';
-      const norm = slug.trim().toLowerCase();
-      if (norm && item.id) {
-        connected.set(norm, item.id);
-      }
+  for (const item of data.items ?? []) {
+    const status = String(item.status ?? '').toUpperCase();
+    if (status && status !== 'ACTIVE' && status !== 'CONNECTED') continue;
+    const slug =
+      typeof item.toolkit === 'string'
+        ? item.toolkit
+        : item.toolkit?.slug ?? item.appName ?? item.appUniqueId ?? '';
+    const norm = slug.trim().toLowerCase();
+    if (norm && item.id) {
+      connected.set(norm, item.id);
     }
-  } catch {
-    // Non-fatal: catalog still renders even if connected_accounts query fails
   }
   return connected;
 }
 
 export async function connectComposioApiKey(opts: {
   db: TaktDb;
-  runner: AgyRunner;
   sessionSecret: string;
   apiKey: string;
 }): Promise<ComposioStatusResponse> {
   const cleanKey = opts.apiKey.trim();
   if (!cleanKey || cleanKey.length < 8) {
-    throw new Error('Composio API Key tidak valid.');
+    throw new Error('The Composio API key is invalid.');
   }
 
   const userId = DEFAULT_USER_ID;
   const session = await createComposioSession(cleanKey, userId);
 
-  // Sync global MCP entry `takt-composio` so all Takt bots immediately get Composio tools
-  await upsertGlobalMcpEntry(opts.runner, COMPOSIO_MCP_KEY, {
-    serverUrl: session.mcpUrl,
-    headers: session.mcpHeaders,
-  });
 
   const apiKeyBox = encryptText(cleanKey, opts.sessionSecret);
   const headersBox = encryptText(JSON.stringify(session.mcpHeaders), opts.sessionSecret);
   const connectedAt = new Date().toISOString();
 
+  const sessionIdBox = encryptText(session.sessionId, opts.sessionSecret);
+  const mcpUrlBox = encryptText(session.mcpUrl, opts.sessionSecret);
   saveStoredConfig(opts.db, {
     apiKeyEnc: apiKeyBox.enc,
     apiKeyIv: apiKeyBox.iv,
     apiKeyHint: maskApiKey(cleanKey),
     userId,
-    sessionId: session.sessionId,
-    mcpUrl: session.mcpUrl,
+    sessionIdEnc: sessionIdBox.enc,
+    sessionIdIv: sessionIdBox.iv,
+    mcpUrlEnc: mcpUrlBox.enc,
+    mcpUrlIv: mcpUrlBox.iv,
     mcpHeadersEnc: headersBox.enc,
     mcpHeadersIv: headersBox.iv,
     connectedAt,
     lastError: null,
   });
 
-  const connectedMap = await fetchConnectedAccountsMap(cleanKey, userId);
+  let connectedCount = 0;
+  let lastError: string | null = null;
+  try {
+    connectedCount = (await fetchConnectedAccountsMap(cleanKey, userId)).size;
+  } catch {
+    lastError = 'Composio connected accounts could not be refreshed. Check the API key and try again.';
+  }
   return {
     configured: true,
     apiKeyHint: maskApiKey(cleanKey),
-    sessionId: session.sessionId,
-    mcpUrl: session.mcpUrl,
-    mcpKey: COMPOSIO_MCP_KEY,
-    connectedCount: connectedMap.size,
+    connectedCount,
     connectedAt,
-    lastError: null,
+    lastError,
   };
 }
 
@@ -440,14 +543,11 @@ export async function getComposioStatus(
   db: TaktDb,
   sessionSecret: string
 ): Promise<ComposioStatusResponse> {
-  const cfg = loadStoredConfig(db);
+  const cfg = loadAndMigrateStoredConfig(db, sessionSecret);
   if (!cfg) {
     return {
       configured: false,
       apiKeyHint: null,
-      sessionId: null,
-      mcpUrl: null,
-      mcpKey: COMPOSIO_MCP_KEY,
       connectedCount: 0,
       connectedAt: null,
       lastError: null,
@@ -455,23 +555,22 @@ export async function getComposioStatus(
   }
 
   let connectedCount = 0;
+  let lastError = cfg.lastError ?? null;
   try {
     const apiKey = decryptText(cfg.apiKeyEnc, cfg.apiKeyIv, sessionSecret);
     const map = await fetchConnectedAccountsMap(apiKey, cfg.userId || DEFAULT_USER_ID);
     connectedCount = map.size;
+    lastError = null;
   } catch {
-    // ignore
+    lastError = 'Composio status is temporarily unavailable. Check the API key and connection.';
   }
 
   return {
     configured: true,
     apiKeyHint: cfg.apiKeyHint,
-    sessionId: cfg.sessionId,
-    mcpUrl: cfg.mcpUrl,
-    mcpKey: COMPOSIO_MCP_KEY,
     connectedCount,
     connectedAt: cfg.connectedAt,
-    lastError: cfg.lastError ?? null,
+    lastError,
   };
 }
 
@@ -480,15 +579,12 @@ export async function getComposioCatalog(
   sessionSecret: string,
   searchQuery?: string
 ): Promise<ComposioCatalogResponse> {
-  const cfg = loadStoredConfig(db);
+  const cfg = loadAndMigrateStoredConfig(db, sessionSecret);
   if (!cfg) {
     return {
       status: {
         configured: false,
         apiKeyHint: null,
-        sessionId: null,
-        mcpUrl: null,
-        mcpKey: COMPOSIO_MCP_KEY,
         connectedCount: 0,
         connectedAt: null,
         lastError: null,
@@ -499,14 +595,20 @@ export async function getComposioCatalog(
 
   const apiKey = decryptText(cfg.apiKeyEnc, cfg.apiKeyIv, sessionSecret);
   const userId = cfg.userId || DEFAULT_USER_ID;
-  const connectedMap = await fetchConnectedAccountsMap(apiKey, userId);
+  let connectedMap = new Map<string, string>();
+  let accountStatusError: string | null = null;
+  try {
+    connectedMap = await fetchConnectedAccountsMap(apiKey, userId);
+  } catch {
+    accountStatusError = 'Composio account status is temporarily unavailable. Use Refresh to try again.';
+  }
 
   const bySlug = new Map<string, ComposioToolkitItem>();
 
-  // Seed curated popular toolkits first (excluding native agy plugins)
+  // Seed curated popular toolkits first; live Composio results are merged below.
   for (const item of CURATED_TOOLKITS) {
-    if (isExcludedNativeSlug(item.slug)) continue;
     const connectedAccountId = connectedMap.get(item.slug) ?? null;
+    const authorizedBotIds = optsAuthorizedBotIds(db, item.slug);
     bySlug.set(item.slug, {
       slug: item.slug,
       name: item.name,
@@ -515,43 +617,54 @@ export async function getComposioCatalog(
       category: item.category,
       connected: Boolean(connectedAccountId),
       connectedAccountId,
+      authorizedBotIds,
     });
   }
 
-  // Merge live toolkits from Composio v3 API (filtering out native agy plugins)
+  // Load every page of the live toolkit catalog, retaining curated entries as a fallback.
   try {
-    const qParam = searchQuery?.trim() ? `&search=${encodeURIComponent(searchQuery.trim())}` : '';
-    const live = await composioFetch<{
-      items?: Array<{
-        slug?: string;
-        name?: string;
-        meta?: { description?: string; logo?: string; categories?: Array<{ name?: string }> };
-        description?: string;
-        logo?: string;
-      }>;
-    }>(apiKey, `/toolkits?limit=60${qParam}`);
+    type LiveToolkit = {
+      slug?: string;
+      name?: string;
+      meta?: { description?: string; logo?: string; categories?: Array<{ name?: string }> };
+      description?: string;
+      logo?: string;
+    };
+    let cursor: string | null = null;
+    for (let page = 0; page < 20; page += 1) {
+      const query = new URLSearchParams({ limit: '1000' });
+      if (searchQuery?.trim()) query.set('search', searchQuery.trim());
+      if (cursor) query.set('cursor', cursor);
+      const live = await composioFetch<{ items?: LiveToolkit[]; next_cursor?: string | null }>(
+        apiKey,
+        `/toolkits?${query.toString()}`
+      );
 
-    for (const tk of live.items ?? []) {
-      const slug = String(tk.slug ?? '').trim().toLowerCase();
-      if (!slug || isExcludedNativeSlug(slug)) continue;
-      const connectedAccountId = connectedMap.get(slug) ?? null;
-      const existing = bySlug.get(slug);
-      bySlug.set(slug, {
-        slug,
-        name: tk.name?.trim() || existing?.name || slug,
-        description:
-          tk.meta?.description?.trim() ||
-          tk.description?.trim() ||
-          existing?.description ||
-          `Connect ${tk.name || slug} via Composio MCP.`,
-        logo: tk.meta?.logo ?? tk.logo ?? existing?.logo ?? null,
-        category: existing?.category ?? normalizeComposioCategory(tk.meta?.categories?.[0]?.name, slug),
-        connected: Boolean(connectedAccountId),
-        connectedAccountId,
-      });
+      for (const tk of live.items ?? []) {
+        const slug = String(tk.slug ?? '').trim().toLowerCase();
+        if (!slug) continue;
+        const connectedAccountId = connectedMap.get(slug) ?? null;
+        const existing = bySlug.get(slug);
+        bySlug.set(slug, {
+          slug,
+          name: tk.name?.trim() || existing?.name || slug,
+          description:
+            tk.meta?.description?.trim() ||
+            tk.description?.trim() ||
+            existing?.description ||
+            `Connect ${tk.name || slug} via Composio MCP.`,
+          logo: tk.meta?.logo ?? tk.logo ?? existing?.logo ?? null,
+          category: existing?.category ?? normalizeComposioCategory(tk.meta?.categories?.[0]?.name, slug),
+          connected: Boolean(connectedAccountId),
+          connectedAccountId,
+          authorizedBotIds: optsAuthorizedBotIds(db, slug),
+        });
+      }
+      cursor = live.next_cursor?.trim() || null;
+      if (!cursor) break;
     }
   } catch {
-    // Fallback cleanly to curated list if live /toolkits fetch fails
+    accountStatusError ??= 'The full Composio catalog is temporarily unavailable. Use Refresh to try again.';
   }
 
   let toolkits = Array.from(bySlug.values());
@@ -580,12 +693,9 @@ export async function getComposioCatalog(
     status: {
       configured: true,
       apiKeyHint: cfg.apiKeyHint,
-      sessionId: cfg.sessionId,
-      mcpUrl: cfg.mcpUrl,
-      mcpKey: COMPOSIO_MCP_KEY,
       connectedCount: connectedMap.size,
       connectedAt: cfg.connectedAt,
-      lastError: cfg.lastError ?? null,
+      lastError: accountStatusError ?? cfg.lastError ?? null,
     },
     toolkits,
   };
@@ -593,25 +703,21 @@ export async function getComposioCatalog(
 
 export async function createComposioConnectLink(opts: {
   db: TaktDb;
-  runner: AgyRunner;
   sessionSecret: string;
   toolkit: string;
   callbackUrl?: string;
 }): Promise<{ redirectUrl: string; toolkit: string }> {
   const slug = opts.toolkit.trim().toLowerCase();
-  if (!slug) throw new Error('Toolkit slug wajib diisi.');
-  if (isExcludedNativeSlug(slug)) {
-    throw new Error(`"${slug}" sudah tersedia langsung sebagai plugin native agy.`);
-  }
+  if (!slug) throw new Error('A toolkit slug is required.');
 
-  const cfg = loadStoredConfig(opts.db);
+  const cfg = loadAndMigrateStoredConfig(opts.db, opts.sessionSecret);
   if (!cfg) {
-    throw new Error('Composio API Key belum diatur. Masukkan API Key Composio terlebih dahulu.');
+    throw new Error('Connect a Composio API key before authorizing a toolkit.');
   }
 
   const apiKey = decryptText(cfg.apiKeyEnc, cfg.apiKeyIv, opts.sessionSecret);
   const userId = cfg.userId || DEFAULT_USER_ID;
-  let sessionId = cfg.sessionId;
+  let sessionId = readStoredValue(cfg.sessionIdEnc, cfg.sessionIdIv, cfg.sessionId, opts.sessionSecret);
 
   const requestLink = async (sid: string) => {
     const body: Record<string, unknown> = { toolkit: slug };
@@ -627,8 +733,14 @@ export async function createComposioConnectLink(opts: {
       }
     );
     const redirectUrl = String(res.redirect_url ?? res.url ?? res.link ?? '').trim();
-    if (!redirectUrl) {
-      throw new Error('Composio tidak mengembalikan link OAuth untuk toolkit ini.');
+    let parsedRedirectUrl: URL;
+    try {
+      parsedRedirectUrl = new URL(redirectUrl);
+    } catch {
+      throw new Error('Composio did not return a valid OAuth link for this toolkit.');
+    }
+    if (parsedRedirectUrl.protocol !== 'https:' || parsedRedirectUrl.username || parsedRedirectUrl.password) {
+      throw new Error('Composio returned an insecure OAuth link.');
     }
     return redirectUrl;
   };
@@ -637,7 +749,18 @@ export async function createComposioConnectLink(opts: {
     if (!sessionId) {
       const created = await createComposioSession(apiKey, userId);
       sessionId = created.sessionId;
-      saveStoredConfig(opts.db, { ...cfg, sessionId, mcpUrl: created.mcpUrl });
+      const sessionIdBox = encryptText(sessionId, opts.sessionSecret);
+      const mcpUrlBox = encryptText(created.mcpUrl, opts.sessionSecret);
+      const headersBox = encryptText(JSON.stringify(created.mcpHeaders), opts.sessionSecret);
+      saveStoredConfig(opts.db, {
+        ...cfg,
+        sessionIdEnc: sessionIdBox.enc,
+        sessionIdIv: sessionIdBox.iv,
+        mcpUrlEnc: mcpUrlBox.enc,
+        mcpUrlIv: mcpUrlBox.iv,
+        mcpHeadersEnc: headersBox.enc,
+        mcpHeadersIv: headersBox.iv,
+      });
     }
     const redirectUrl = await requestLink(sessionId);
     return { redirectUrl, toolkit: slug };
@@ -645,17 +768,18 @@ export async function createComposioConnectLink(opts: {
     // Session might have expired — refresh session once and retry
     const recreated = await createComposioSession(apiKey, userId);
     const headersBox = encryptText(JSON.stringify(recreated.mcpHeaders), opts.sessionSecret);
+    const sessionIdBox = encryptText(recreated.sessionId, opts.sessionSecret);
+    const mcpUrlBox = encryptText(recreated.mcpUrl, opts.sessionSecret);
     saveStoredConfig(opts.db, {
       ...cfg,
-      sessionId: recreated.sessionId,
-      mcpUrl: recreated.mcpUrl,
+      sessionIdEnc: sessionIdBox.enc,
+      sessionIdIv: sessionIdBox.iv,
+      mcpUrlEnc: mcpUrlBox.enc,
+      mcpUrlIv: mcpUrlBox.iv,
       mcpHeadersEnc: headersBox.enc,
       mcpHeadersIv: headersBox.iv,
     });
-    await upsertGlobalMcpEntry(opts.runner, COMPOSIO_MCP_KEY, {
-      serverUrl: recreated.mcpUrl,
-      headers: recreated.mcpHeaders,
-    });
+
     const redirectUrl = await requestLink(recreated.sessionId);
     return { redirectUrl, toolkit: slug };
   }
@@ -666,8 +790,8 @@ export async function disconnectComposioToolkit(opts: {
   sessionSecret: string;
   connectedAccountId: string;
 }): Promise<{ disconnected: boolean }> {
-  const cfg = loadStoredConfig(opts.db);
-  if (!cfg) throw new Error('Composio belum terhubung.');
+  const cfg = loadAndMigrateStoredConfig(opts.db, opts.sessionSecret);
+  if (!cfg) throw new Error('Composio is not connected.');
   const apiKey = decryptText(cfg.apiKeyEnc, cfg.apiKeyIv, opts.sessionSecret);
   await composioFetch(apiKey, `/connected_accounts/${encodeURIComponent(opts.connectedAccountId)}`, {
     method: 'DELETE',
@@ -677,9 +801,8 @@ export async function disconnectComposioToolkit(opts: {
 
 export async function disconnectComposio(opts: {
   db: TaktDb;
-  runner: AgyRunner;
 }): Promise<{ disconnected: boolean }> {
   opts.db.delete(appMeta).where(eq(appMeta.key, COMPOSIO_META_KEY)).run();
-  await deleteGlobalMcpEntry(opts.runner, COMPOSIO_MCP_KEY).catch(() => {});
+  opts.db.delete(composioBotToolkits).run();
   return { disconnected: true };
 }

@@ -22,6 +22,7 @@ export interface ServerConfig {
   agyBin: string;
   agyMode: AgyRequestedMode;
   agyConnection?: AgyConnectionSettings;
+  agentRuntime?: 'agy' | 'pi';
   printTimeout: string;
   authPassword: string;
   authToken: string;
@@ -80,6 +81,7 @@ export function loadConfig(): ServerConfig {
     agyBin,
     agyMode,
     agyConnection,
+    agentRuntime: process.env.TAKT_AGENT_RUNTIME === 'pi' ? 'pi' : 'agy',
     printTimeout: process.env.TAKT_PRINT_TIMEOUT ?? '900s',
     authPassword: process.env.TAKT_AUTH_PASSWORD ?? '',
     authToken: process.env.TAKT_AUTH_TOKEN ?? '',

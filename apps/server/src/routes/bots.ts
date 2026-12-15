@@ -32,6 +32,22 @@ import {
 
 const VALID_MODES = new Set<PermissionMode>(['read-only', 'workspace', 'sandbox', 'full']);
 
+type BotModelSelection = { ok: true; model: string | null; providerId: string | null; modelId: string | null } | { ok: false };
+
+function parseBotModelSelection(input: {
+  model?: string | null;
+  providerId?: string | null;
+  modelId?: string | null;
+}): BotModelSelection {
+  const providerId = typeof input.providerId === 'string' ? input.providerId.trim() : null;
+  const modelId = typeof input.modelId === 'string' ? input.modelId.trim() : null;
+  if (!providerId && !modelId) {
+    return { ok: true, model: input.model?.trim() || null, providerId: null, modelId: null };
+  }
+  if (!providerId || !modelId) return { ok: false };
+  return { ok: true, model: `${providerId}/${modelId}`, providerId, modelId };
+}
+
 export function createBotsRoutes(deps: {
   db: TaktDb;
   botsDir: string;
@@ -241,6 +257,11 @@ export function createBotsRoutes(deps: {
       return c.json({ error: `Bot with handle ${handle} already exists` }, 409);
     }
 
+    const modelSelection = parseBotModelSelection(body);
+    if (!modelSelection.ok) {
+      return c.json({ error: 'Choose both a provider and model, or clear both selections.' }, 400);
+    }
+
     const permissionMode: PermissionMode =
       body.permissionMode && VALID_MODES.has(body.permissionMode)
         ? body.permissionMode
@@ -274,7 +295,9 @@ export function createBotsRoutes(deps: {
         color,
         cwd,
         agentName: body.agentName?.trim() || null,
-        model: body.model?.trim() || null,
+        model: modelSelection.model,
+        providerId: modelSelection.providerId,
+        modelId: modelSelection.modelId,
         permissionMode,
         systemRules,
         isActive: true,
@@ -317,7 +340,20 @@ export function createBotsRoutes(deps: {
     const nextColor = body.color !== undefined ? body.color.trim() : existing.color;
     const nextAgentName =
       body.agentName !== undefined ? body.agentName?.trim() || null : existing.agentName;
-    const nextModel = body.model !== undefined ? body.model?.trim() || null : existing.model;
+    let nextModel = existing.model;
+    let nextProviderId = existing.providerId ?? null;
+    let nextModelId = existing.modelId ?? null;
+    if (body.providerId !== undefined || body.modelId !== undefined) {
+      const selection = parseBotModelSelection(body);
+      if (!selection.ok) {
+        return c.json({ error: 'Choose both a provider and model, or clear both selections.' }, 400);
+      }
+      ({ model: nextModel, providerId: nextProviderId, modelId: nextModelId } = selection);
+    } else if (body.model !== undefined) {
+      nextModel = body.model?.trim() || null;
+      nextProviderId = null;
+      nextModelId = null;
+    }
     const nextMode: PermissionMode =
       body.permissionMode && VALID_MODES.has(body.permissionMode)
         ? body.permissionMode
@@ -344,6 +380,8 @@ export function createBotsRoutes(deps: {
         color: nextColor,
         agentName: nextAgentName,
         model: nextModel,
+        providerId: nextProviderId,
+        modelId: nextModelId,
         permissionMode: nextMode,
         systemRules: nextRules,
         isActive: nextActive,

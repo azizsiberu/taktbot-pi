@@ -4,71 +4,12 @@ import type { BotUsageSummary, QuotaBucket, TokenUsage, UsageResponse } from '@t
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow } from '../db/index.js';
 import { bots, messages } from '../db/schema.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgentRunner } from '../runner/runner.js';
+import { parseAgyCreditsOutput, parseAgyQuotaOutput } from '../runner/account-usage.js';
 
-function runAgyPrintCmd(runner: AgyRunner, prompt: string, timeoutMs = 12_000): Promise<string> {
-  return new Promise((resolve) => {
-    let stdout = '';
-    const child = runner.spawnAgyCommand(['-p', prompt, '--print-timeout', '12s']);
 
-    const timer = setTimeout(() => {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // ignore
-      }
-      resolve('');
-    }, timeoutMs);
 
-    child.stdout?.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString('utf8');
-    });
-
-    child.on('error', () => {
-      clearTimeout(timer);
-      resolve('');
-    });
-
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve(code === 0 ? stdout : '');
-    });
-  });
-}
-
-export function parseAgyQuotaOutput(stdout: string): QuotaBucket[] {
-  const buckets: QuotaBucket[] = [];
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    const parts = line.split('\t').map((p) => p.trim());
-    if (parts.length >= 3) {
-      const pctMatch = /(\d+(?:\.\d+)?)\s*%/.exec(parts[2]);
-      if (!pctMatch) continue;
-      const rawReset = parts[3] && !parts[3].startsWith('1970-01-01') ? parts[3] : null;
-      buckets.push({
-        family: parts[0],
-        window: parts[1],
-        remainingPercent: Number(pctMatch[1]),
-        resetsAt: rawReset,
-      });
-    }
-  }
-  return buckets;
-}
-
-export function parseAgyCreditsOutput(stdout: string): number | null {
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const parts = rawLine.trim().split('\t').map((p) => p.trim());
-    if (parts.length >= 2 && parts[0].toLowerCase().includes('remaining credits')) {
-      const n = Number(parts[1].replace(/[^0-9.-]/g, ''));
-      if (Number.isFinite(n)) return n;
-    }
-  }
-  return null;
-}
-
-export function createUsageRoutes(deps: { db: TaktDb; runner: AgyRunner }): Hono {
+export function createUsageRoutes(deps: { db: TaktDb; runner: AgentRunner }): Hono {
   const app = new Hono();
   let quotaCache: {
     quotas: QuotaBucket[];
@@ -80,8 +21,6 @@ export function createUsageRoutes(deps: { db: TaktDb; runner: AgyRunner }): Hono
 
   app.get('/', async (c) => {
     const force = c.req.query('refresh') === '1';
-    const status = deps.runner.detectStatus();
-    const targetKey = `${status.transport}:${status.targetLabel}`;
 
     // 1. Aggregate local SQLite token usage across all bots
     const allBots = deps.db.select().from(bots).orderBy(asc(bots.createdAt)).all().map(mapBotRow);
@@ -161,34 +100,25 @@ export function createUsageRoutes(deps: { db: TaktDb; runner: AgyRunner }): Hono
       }
     }
 
-    // 2. Fetch live agy account quota & credits (cached 60s unless ?refresh=1)
+    // Provider account quotas are optional; show them only when the active runtime supports them.
     let quotas: QuotaBucket[] = [];
     let remainingCredits: number | null = null;
-
-    if (status.available) {
-      if (
-        !force &&
-        quotaCache &&
-        quotaCache.targetKey === targetKey &&
-        Date.now() - quotaCache.fetchedAt < QUOTA_TTL_MS
-      ) {
+    if (deps.runner.getAccountUsage) {
+      const cacheKey = deps.runner.constructor.name;
+      if (!force && quotaCache && quotaCache.targetKey === cacheKey && Date.now() - quotaCache.fetchedAt < QUOTA_TTL_MS) {
         quotas = quotaCache.quotas;
         remainingCredits = quotaCache.remainingCredits;
       } else {
-        const [usageOut, creditsOut] = await Promise.all([
-          runAgyPrintCmd(deps.runner, '/usage'),
-          runAgyPrintCmd(deps.runner, '/credits'),
-        ]);
-        quotas = parseAgyQuotaOutput(usageOut);
-        remainingCredits = parseAgyCreditsOutput(creditsOut);
-        quotaCache = { quotas, remainingCredits, fetchedAt: Date.now(), targetKey };
+        ({ quotas, remainingCredits } = await deps.runner.getAccountUsage());
+        quotaCache = { quotas, remainingCredits, fetchedAt: Date.now(), targetKey: cacheKey };
       }
     }
 
     const byBot = Array.from(byBotMap.values()).sort((a, b) => b.totalTokens - a.totalTokens);
 
     const payload: UsageResponse = {
-      agyAvailable: status.available,
+      accountUsageAvailable: Boolean(deps.runner.getAccountUsage),
+      agyAvailable: Boolean(deps.runner.getAccountUsage),
       quotas,
       remainingCredits,
       totals,

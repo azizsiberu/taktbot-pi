@@ -334,6 +334,31 @@ describe('personal room policy and delegation labels', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('copies legacy Agy session IDs into the harness-neutral session column', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-session-migrate-'));
+    try {
+      const dbPath = path.join(tmpDir, 'data', 'takt.db');
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+      const legacy = new Database(dbPath);
+      legacy.exec(`
+        CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'owner', created_at TEXT NOT NULL);
+        CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE bots (id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '#5B8DEF', cwd TEXT NOT NULL, agent_name TEXT, model TEXT, permission_mode TEXT NOT NULL DEFAULT 'workspace', system_rules TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'direct', parent_room_id TEXT, default_bot_id TEXT, participant_bot_ids_json TEXT NOT NULL DEFAULT '[]', auto_relay INTEGER NOT NULL DEFAULT 1, max_relay_hops INTEGER NOT NULL DEFAULT 3, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE room_bot_sessions (room_id TEXT NOT NULL, bot_id TEXT NOT NULL, agy_conversation_id TEXT, last_active_at TEXT, PRIMARY KEY(room_id, bot_id));
+        INSERT INTO room_bot_sessions (room_id, bot_id, agy_conversation_id, last_active_at) VALUES ('room_legacy', 'bot_legacy', 'agy-conversation-123', '2026-01-01T00:00:00.000Z');
+      `);
+      legacy.close();
+
+      const opened = createDatabase(dbPath);
+      const row = opened.sqlite.prepare('SELECT conversation_id FROM room_bot_sessions').get() as { conversation_id: string };
+      assert.equal(row.conversation_id, 'agy-conversation-123');
+      opened.sqlite.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('personal chat isolation and delegation markers', () => {

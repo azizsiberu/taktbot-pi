@@ -1,5 +1,5 @@
 # Multi-stage production Dockerfile for Takt + built-in Antigravity CLI (agy)
-FROM node:22-bookworm-slim AS builder
+FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ COPY apps ./apps
 RUN npm run build
 
 # Production runtime image (non-root with agy CLI pre-installed)
-FROM node:22-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 
 ARG INSTALL_CHROMIUM=true
 

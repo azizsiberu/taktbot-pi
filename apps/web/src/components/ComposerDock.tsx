@@ -22,6 +22,7 @@ import type {
   ActiveRunInfo,
   AgyModelOption,
   Bot,
+  PiModelOption,
   Message,
   MessageAttachment,
   PermissionMode,
@@ -63,7 +64,9 @@ interface ComposerDockProps {
   room: Room | null;
   bots: Bot[];
   activeBot: Bot | null;
+  agentRuntime: 'agy' | 'pi';
   models: AgyModelOption[];
+  piModels: PiModelOption[];
   roomActiveRuns: ActiveRunInfo[];
   sending: boolean;
   replyTo?: { message: Message; bot?: Bot } | null;
@@ -74,6 +77,8 @@ interface ComposerDockProps {
   onUploadFiles?: (files: File[]) => Promise<MessageAttachment[]>;
   onCancelRun: (runId: string) => void;
   onSelectModel: (botId: string, model: string | null) => Promise<void> | void;
+  onSelectPiModel: (botId: string, model: PiModelOption | null) => Promise<void> | void;
+  onOpenProviders: () => void;
   onOpenExtensions: () => void;
   onToggleInspector: () => void;
   externalDraft?: string | null;
@@ -100,7 +105,9 @@ export function ComposerDock({
   room,
   bots,
   activeBot,
+  agentRuntime,
   models,
+  piModels,
   roomActiveRuns,
   sending,
   replyTo = null,
@@ -111,6 +118,8 @@ export function ComposerDock({
   onUploadFiles,
   onCancelRun,
   onSelectModel,
+  onSelectPiModel,
+  onOpenProviders,
   onOpenExtensions,
   onToggleInspector,
   externalDraft,
@@ -212,19 +221,34 @@ export function ComposerDock({
 
   const groupedModels = useMemo(() => {
     const groups = new Map<string, AgyModelOption[]>();
-    for (const m of models) {
-      const list = groups.get(m.group) ?? [];
-      list.push(m);
-      groups.set(m.group, list);
+    for (const model of models) {
+      const list = groups.get(model.group) ?? [];
+      list.push(model);
+      groups.set(model.group, list);
     }
     return Array.from(groups.entries());
   }, [models]);
 
+  const groupedPiModels = useMemo(() => {
+    const groups = new Map<string, PiModelOption[]>();
+    for (const model of piModels) {
+      const list = groups.get(model.providerId) ?? [];
+      list.push(model);
+      groups.set(model.providerId, list);
+    }
+    return Array.from(groups.entries());
+  }, [piModels]);
+
   const activeModelLabel = useMemo(() => {
+    if (agentRuntime === 'pi') {
+      if (!activeBot?.providerId || !activeBot.modelId) return 'Select Provider Model';
+      const found = piModels.find((model) => model.providerId === activeBot.providerId && model.id === activeBot.modelId);
+      return found?.name ?? `${activeBot.providerId}/${activeBot.modelId}`;
+    }
     if (!activeBot?.model) return 'Default Model';
-    const found = models.find((m) => m.id === activeBot.model);
+    const found = models.find((model) => model.id === activeBot.model);
     return found?.label ?? activeBot.model;
-  }, [activeBot?.model, models]);
+  }, [activeBot?.model, activeBot?.modelId, activeBot?.providerId, agentRuntime, models, piModels]);
 
   const mentionQuery = useMemo(() => {
     const match = /(?:^|\s)@([a-zA-Z0-9_-]*)$/.exec(value);
@@ -306,6 +330,18 @@ export function ComposerDock({
     setUpdatingModel(true);
     try {
       await onSelectModel(activeBot.id, modelId);
+    } finally {
+      setUpdatingModel(false);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    }
+  };
+
+  const handleChoosePiModel = async (model: PiModelOption) => {
+    if (!activeBot) return;
+    setModelMenuOpen(false);
+    setUpdatingModel(true);
+    try {
+      await onSelectPiModel(activeBot.id, model);
     } finally {
       setUpdatingModel(false);
       requestAnimationFrame(() => textareaRef.current?.focus());
@@ -516,52 +552,82 @@ export function ComposerDock({
               style={{ boxShadow: 'var(--shadow-modal)' }}
             >
               <div className="flex items-center justify-between px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
-                <span>Model for {activeBot.name}</span>
-                <span className="font-mono-tabular text-[10px]">{models.length}</span>
+                <span>{agentRuntime === 'pi' ? `Connected models for ${activeBot.name}` : `Model for ${activeBot.name}`}</span>
+                <span className="font-mono-tabular text-[10px]">{agentRuntime === 'pi' ? piModels.length : models.length}</span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void handleChooseModel(null)}
-                className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
-                  !activeBot.model
-                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span className="truncate">Default (CLI setting)</span>
-                {!activeBot.model && (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2} />
-                )}
-              </button>
-
-              {groupedModels.map(([group, opts]) => (
-                <div key={group} className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5">
-                  <div className="px-2.5 pb-1 font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                    {group}
+              {agentRuntime === 'pi' ? (
+                groupedPiModels.length ? groupedPiModels.map(([providerId, options]) => (
+                  <div key={providerId} className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5">
+                    <div className="px-2.5 pb-1 font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                      {providerId}
+                    </div>
+                    {options.map((model) => {
+                      const selected = activeBot.providerId === model.providerId && activeBot.modelId === model.id;
+                      return (
+                        <button
+                          key={`${model.providerId}/${model.id}`}
+                          type="button"
+                          onClick={() => void handleChoosePiModel(model)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                            selected
+                              ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span className="truncate">{model.name}</span>
+                          {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2} />}
+                        </button>
+                      );
+                    })}
                   </div>
-                  {opts.map((m) => {
-                    const selected = activeBot.model === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => void handleChooseModel(m.id)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
-                          selected
-                            ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <span className="truncate">{m.label}</span>
-                        {selected && (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2} />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+                )) : (
+                  <div className="px-2.5 py-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    <p>No connected provider models are available.</p>
+                    <button type="button" onClick={() => { setModelMenuOpen(false); onOpenProviders(); }} className="mt-2 text-[var(--accent-primary)] hover:underline">
+                      Connect a provider
+                    </button>
+                  </div>
+                )
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleChooseModel(null)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                      !activeBot.model
+                        ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="truncate">Default (CLI setting)</span>
+                    {!activeBot.model && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2} />}
+                  </button>
+                  {groupedModels.map(([group, options]) => (
+                    <div key={group} className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5">
+                      <div className="px-2.5 pb-1 font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">{group}</div>
+                      {options.map((model) => {
+                        const selected = activeBot.model === model.id;
+                        return (
+                          <button
+                            key={model.id}
+                            type="button"
+                            onClick={() => void handleChooseModel(model.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                              selected
+                                ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <span className="truncate">{model.label}</span>
+                            {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </>
         )}

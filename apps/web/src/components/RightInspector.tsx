@@ -21,6 +21,7 @@ import type {
   BotWorkspaceMeta,
   MemoryContextPreview,
   PermissionMode,
+  PiModelOption,
   Room,
   UpdateBotInput,
   UsageResponse,
@@ -34,13 +35,16 @@ interface RightInspectorProps {
   room: Room | null;
   workspaceMeta: BotWorkspaceMeta | null;
   globalPlugins: AgyPlugin[];
+  agentRuntime: 'agy' | 'pi';
   models: AgyModelOption[];
+  piModels: PiModelOption[];
   usage: UsageResponse | null;
   activeRuns: ActiveRunInfo[];
   memoryRefreshTick?: number;
   onCloseMobile: () => void;
   onEditBot: (bot: Bot) => void;
   onOpenExtensions: (tab: 'plugins-mcp' | 'skills') => void;
+  onOpenProviders: () => void;
   onOpenKnowledge: (opts?: { entryId?: string; createNew?: boolean }) => void;
   onOpenUsage: () => void;
   onOpenFile: (botId: string, fileRef: string, label?: string) => void;
@@ -63,13 +67,16 @@ function InspectorBody({
   room,
   workspaceMeta,
   globalPlugins,
+  agentRuntime,
   models,
+  piModels,
   usage,
   activeRuns,
   memoryRefreshTick = 0,
   onCloseMobile,
   onEditBot,
   onOpenExtensions,
+  onOpenProviders,
   onOpenKnowledge,
   onOpenUsage,
   onOpenFile,
@@ -96,13 +103,23 @@ function InspectorBody({
 
   const groupedModels = useMemo(() => {
     const groups = new Map<string, AgyModelOption[]>();
-    for (const m of models) {
-      const list = groups.get(m.group) ?? [];
-      list.push(m);
-      groups.set(m.group, list);
+    for (const model of models) {
+      const list = groups.get(model.group) ?? [];
+      list.push(model);
+      groups.set(model.group, list);
     }
     return Array.from(groups.entries());
   }, [models]);
+
+  const groupedPiModels = useMemo(() => {
+    const groups = new Map<string, PiModelOption[]>();
+    for (const model of piModels) {
+      const list = groups.get(model.providerId) ?? [];
+      list.push(model);
+      groups.set(model.providerId, list);
+    }
+    return Array.from(groups.entries());
+  }, [piModels]);
 
   const botUsage = useMemo(
     () => (bot && usage ? usage.byBot.find((b) => b.botId === bot.id) ?? null : null),
@@ -301,29 +318,57 @@ function InspectorBody({
 
                 <div>
                   <label className="mb-1 block text-[11.5px] font-medium text-[var(--text-secondary)]">
-                    Model ({models.length} available)
+                    {agentRuntime === 'pi' ? `Connected model (${piModels.length} available)` : `Model (${models.length} available)`}
                   </label>
-                  <select
-                    value={bot.model ?? ''}
-                    onChange={(e) =>
-                      void onQuickUpdateBot(bot.id, { model: e.target.value || null })
-                    }
-                    className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                  >
-                    <option value="">Default (CLI setting)</option>
-                    {groupedModels.map(([group, opts]) => (
-                      <optgroup key={group} label={group}>
-                        {opts.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label}
-                          </option>
+                  {agentRuntime === 'pi' ? (
+                    <>
+                      <select
+                        value={bot.providerId && bot.modelId ? `${bot.providerId}/${bot.modelId}` : ''}
+                        onChange={(event) => {
+                          const selected = piModels.find((model) => `${model.providerId}/${model.id}` === event.target.value);
+                          if (selected) void onQuickUpdateBot(bot.id, {
+                            model: `${selected.providerId}/${selected.id}`,
+                            providerId: selected.providerId,
+                            modelId: selected.id,
+                          });
+                        }}
+                        className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      >
+                        <option value="">Select a connected provider model</option>
+                        {groupedPiModels.map(([providerId, options]) => (
+                          <optgroup key={providerId} label={providerId}>
+                            {options.map((model) => (
+                              <option key={`${model.providerId}/${model.id}`} value={`${model.providerId}/${model.id}`}>
+                                {model.name}
+                              </option>
+                            ))}
+                          </optgroup>
                         ))}
-                      </optgroup>
-                    ))}
-                    {bot.model && !models.some((m) => m.id === bot.model) && (
-                      <option value={bot.model}>{bot.model}</option>
-                    )}
-                  </select>
+                        {bot.providerId && bot.modelId && !piModels.some((model) => model.providerId === bot.providerId && model.id === bot.modelId) && (
+                          <option value={`${bot.providerId}/${bot.modelId}`}>{bot.providerId}/{bot.modelId} (reselect)</option>
+                        )}
+                      </select>
+                      {piModels.length === 0 && (
+                        <button type="button" onClick={onOpenProviders} className="mt-1.5 text-[11px] text-[var(--accent-primary)] hover:underline">
+                          Connect a model provider
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <select
+                      value={bot.providerId ? '' : bot.model ?? ''}
+                      onChange={(event) => void onQuickUpdateBot(bot.id, { model: event.target.value || null })}
+                      className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    >
+                      <option value="">Default (CLI setting)</option>
+                      {groupedModels.map(([group, options]) => (
+                        <optgroup key={group} label={group}>
+                          {options.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                        </optgroup>
+                      ))}
+                      {bot.model && !bot.providerId && !models.some((model) => model.id === bot.model) && <option value={bot.model}>{bot.model}</option>}
+                    </select>
+                  )}
                 </div>
 
                 <div>
@@ -448,8 +493,8 @@ function InspectorBody({
                 <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                   <span>Session ID</span>
                   <span className="text-[var(--text-primary)]">
-                    {botSession?.agyConversationId
-                      ? `${botSession.agyConversationId.slice(0, 12)}…`
+                    {botSession?.conversationId
+                      ? `${botSession.conversationId.slice(0, 12)}…`
                       : 'new on next prompt'}
                   </span>
                 </div>

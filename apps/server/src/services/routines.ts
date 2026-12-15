@@ -10,10 +10,10 @@ import type {
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapRoomRow, mapRoutineRow } from '../db/index.js';
 import { bots, messages, rooms, routines } from '../db/schema.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgentRunner } from '../runner/runner.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from './dispatcher.js';
-import { buildPluginAuthRuntimeHint, getPluginRuntimeEnv } from './plugin-connections.js';
+import { buildPluginAuthRuntimeHint } from './plugin-connections.js';
 import { ensureRoomRead } from './room-reads.js';
 import { botMayReplyInRoom, personalRoomBotId } from './room-policy.js';
 import { resolveSecretsForBot } from './secrets.js';
@@ -193,7 +193,7 @@ function isBlockedOrFailedReply(contentMd: string): boolean {
 
 export class RoutineScheduler {
   private readonly db: TaktDb;
-  private readonly runner: AgyRunner;
+  private readonly runner: AgentRunner;
   private readonly streamHub: StreamHub;
   private readonly dispatcher?: MessageDispatcher;
   private readonly printTimeout: string;
@@ -203,7 +203,7 @@ export class RoutineScheduler {
 
   constructor(deps: {
     db: TaktDb;
-    runner: AgyRunner;
+    runner: AgentRunner;
     streamHub: StreamHub;
     dispatcher?: MessageDispatcher;
     printTimeout: string;
@@ -452,9 +452,9 @@ export class RoutineScheduler {
     const startedIso = startedAt.toISOString();
 
     try {
-      const pluginRuntimeEnv = await getPluginRuntimeEnv(this.db, this.runner).catch(
-        () => ({} as Record<string, string>)
-      );
+      const pluginRuntimeEnv = this.runner.getPluginRuntimeEnv
+        ? await this.runner.getPluginRuntimeEnv(this.db).catch(() => ({} as Record<string, string>))
+        : {};
       const secretEnv = this.sessionSecret
         ? resolveSecretsForBot(this.db, this.sessionSecret, bot.id)
         : {};
@@ -484,7 +484,7 @@ export class RoutineScheduler {
       const targetRoomId = postRoomId ?? `room_dm_${bot.id}`;
       const taskCred = this.dispatcher?.registerExternalRun(runId, targetRoomId, bot.id, msgId);
 
-      // Always start a fresh agy session (conversationId: null)
+      // Scheduled runs start from a fresh session rather than resuming chat history.
       let result;
       try {
         result = await this.runner.run({
@@ -494,6 +494,7 @@ export class RoutineScheduler {
           bot,
           prompt: fullPrompt,
           conversationId: null,
+          sessionMode: 'fresh',
           printTimeout: this.printTimeout,
           extraEnv: {
             ...secretEnv,

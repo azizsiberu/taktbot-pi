@@ -16,6 +16,11 @@ import type {
   ToolTraceItem,
 } from '@takt/shared';
 import { parseAgyStreamLine, upsertToolTrace } from './agy-parser.js';
+import type { RunExecutionParams, RunExecutionResult } from './runner.js';
+import { getPluginRuntimeEnv } from '../services/plugin-connections.js';
+import type { TaktDb } from '../db/index.js';
+import { parseAgyCreditsOutput, parseAgyQuotaOutput } from './account-usage.js';
+export type { RunExecutionParams, RunExecutionResult } from './runner.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MOCK_AGY_SCRIPT = path.resolve(__dirname, 'mock-agy.mjs');
@@ -104,29 +109,6 @@ export function buildSshExecSpec(
   return { command: 'ssh', args: sshArgs };
 }
 
-export interface RunExecutionParams {
-  runId: string;
-  roomId: string;
-  messageId: string;
-  bot: Bot;
-  prompt: string;
-  conversationId: string | null;
-  printTimeout: string;
-  extraEnv?: Record<string, string>;
-  onEvent: (event: TaktSseEvent) => void;
-}
-
-export interface RunExecutionResult {
-  conversationId: string | null;
-  contentMd: string;
-  thoughts: string | null;
-  traces: ToolTraceItem[];
-  segments: MessageSegment[];
-  usage: TokenUsage | null;
-  durationSeconds: number | null;
-  status: 'done' | 'error' | 'canceled';
-  errorMessage: string | null;
-}
 
 interface ActiveRunEntry {
   info: ActiveRunInfo;
@@ -266,6 +248,11 @@ export class AgyRunner {
       targetLabel: formatTargetLabel(settings),
       error: probeResult.error,
     };
+  }
+
+  getRuntimeStatus(): { available: boolean; version: string | null } {
+    const status = this.detectStatus();
+    return { available: status.available, version: status.version };
   }
 
   detectStatus(force = false): AgyBinaryStatus {
@@ -497,6 +484,28 @@ export class AgyRunner {
 
   listActiveRuns(): ActiveRunInfo[] {
     return Array.from(this.activeRuns.values()).map((entry) => ({ ...entry.info }));
+  }
+
+  getPluginRuntimeEnv(db: TaktDb): Promise<Record<string, string>> {
+    return getPluginRuntimeEnv(db, this);
+  }
+
+  async getAccountUsage(): Promise<{ quotas: import('@takt/shared').QuotaBucket[]; remainingCredits: number | null }> {
+    const status = this.detectStatus();
+    if (!status.available) return { quotas: [], remainingCredits: null };
+    const runPrint = (prompt: string) => new Promise<string>((resolve) => {
+      const child = this.spawnAgyCommand(['-p', prompt, '--print-timeout', '12s']);
+      let stdout = '';
+      const timer = setTimeout(() => {
+        try { child.kill('SIGTERM'); } catch { /* ignore */ }
+        resolve('');
+      }, 12_000);
+      child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
+      child.on('error', () => { clearTimeout(timer); resolve(''); });
+      child.on('close', (code) => { clearTimeout(timer); resolve(code === 0 ? stdout : ''); });
+    });
+    const [usageOut, creditsOut] = await Promise.all([runPrint('/usage'), runPrint('/credits')]);
+    return { quotas: parseAgyQuotaOutput(usageOut), remainingCredits: parseAgyCreditsOutput(creditsOut) };
   }
 
   getResolvedBinary(): string {

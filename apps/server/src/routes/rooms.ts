@@ -100,7 +100,7 @@ export function createRoomsRoutes(deps: {
       list.push({
         roomId: s.roomId,
         botId: s.botId,
-        agyConversationId: s.agyConversationId,
+        conversationId: s.conversationId ?? s.agyConversationId,
         lastActiveAt: s.lastActiveAt,
       });
       sessionsByRoom.set(s.roomId, list);
@@ -304,7 +304,7 @@ export function createRoomsRoutes(deps: {
             sessions: sessionRows.map((s) => ({
               roomId: s.roomId,
               botId: s.botId,
-              agyConversationId: s.agyConversationId,
+              conversationId: s.conversationId ?? s.agyConversationId,
               lastActiveAt: s.lastActiveAt,
             })),
           }
@@ -531,7 +531,7 @@ export function createRoomsRoutes(deps: {
         sessions: sessionRows.map((s) => ({
           roomId: s.roomId,
           botId: s.botId,
-          agyConversationId: s.agyConversationId,
+          conversationId: s.conversationId ?? s.agyConversationId,
           lastActiveAt: s.lastActiveAt,
         })),
       },

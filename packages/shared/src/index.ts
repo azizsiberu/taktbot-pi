@@ -119,6 +119,36 @@ export interface PluginsResponse {
   catalog: PluginCatalogItem[];
 }
 
+export interface PiAuthMethod {
+  type: 'api_key' | 'oauth';
+  label: string;
+  subscription: boolean;
+}
+
+export interface PiProviderOption {
+  id: string;
+  name: string;
+  authMethods: PiAuthMethod[];
+  connected: boolean;
+}
+
+export interface PiModelOption {
+  providerId: string;
+  id: string;
+  name: string;
+  contextWindow: number;
+  reasoning: boolean;
+  input: string[];
+}
+
+export interface PiProvidersResponse {
+  providers: PiProviderOption[];
+}
+
+export interface PiModelsResponse {
+  models: PiModelOption[];
+}
+
 export interface AgyModelOption {
   id: string;
   label: string;
@@ -152,6 +182,8 @@ export interface BotUsageSummary {
 }
 
 export interface UsageResponse {
+  accountUsageAvailable: boolean;
+  /** @deprecated Kept temporarily for legacy clients while Agy surfaces are removed. */
   agyAvailable: boolean;
   quotas: QuotaBucket[];
   remainingCredits: number | null;
@@ -178,6 +210,8 @@ export interface Bot {
   cwd: string;
   agentName: string | null;
   model: string | null;
+  providerId?: string | null;
+  modelId?: string | null;
   permissionMode: PermissionMode;
   systemRules: string;
   isActive: boolean;
@@ -214,7 +248,7 @@ export interface WorkspaceFilePreview {
 export interface RoomBotSession {
   roomId: string;
   botId: string;
-  agyConversationId: string | null;
+  conversationId: string | null;
   lastActiveAt: string | null;
 }
 
@@ -532,12 +566,20 @@ export interface UpdateAgyConnectionInput {
 export interface HealthResponse {
   status: 'ok';
   uptimeSeconds: number;
-  agyMode: 'cli' | 'mock';
-  agyRequestedMode: AgyRequestedMode;
-  agyTransport: AgyTransportMode;
-  agyTargetLabel: string;
-  agyAvailable: boolean;
-  agyVersion: string | null;
+  agentRuntime: 'agy' | 'pi';
+  agentAvailable: boolean;
+  /** @deprecated Present only when the Agy runtime is active. */
+  agyMode?: 'cli' | 'mock';
+  /** @deprecated Present only when the Agy runtime is active. */
+  agyRequestedMode?: AgyRequestedMode;
+  /** @deprecated Present only when the Agy runtime is active. */
+  agyTransport?: AgyTransportMode;
+  /** @deprecated Present only when the Agy runtime is active. */
+  agyTargetLabel?: string;
+  /** @deprecated Present only when the Agy runtime is active. */
+  agyAvailable?: boolean;
+  /** @deprecated Present only when the Agy runtime is active. */
+  agyVersion?: string | null;
   activeRuns: ActiveRunInfo[];
   authRequired: boolean;
 }
@@ -549,6 +591,8 @@ export interface CreateBotInput {
   color?: string;
   agentName?: string | null;
   model?: string | null;
+  providerId?: string | null;
+  modelId?: string | null;
   permissionMode?: PermissionMode;
   systemRules?: string;
 }
@@ -559,6 +603,8 @@ export interface UpdateBotInput {
   color?: string;
   agentName?: string | null;
   model?: string | null;
+  providerId?: string | null;
+  modelId?: string | null;
   permissionMode?: PermissionMode;
   systemRules?: string;
   isActive?: boolean;
@@ -699,14 +745,12 @@ export interface ComposioToolkitItem {
   category?: string | null;
   connected: boolean;
   connectedAccountId?: string | null;
+  authorizedBotIds?: string[];
 }
 
 export interface ComposioStatusResponse {
   configured: boolean;
   apiKeyHint: string | null;
-  sessionId: string | null;
-  mcpUrl: string | null;
-  mcpKey: string;
   connectedCount: number;
   connectedAt: string | null;
   lastError?: string | null;

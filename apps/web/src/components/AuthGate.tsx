@@ -945,12 +945,12 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                   </div>
                 </div>
 
-                {/* Optional Composio MCP Catalog API Key */}
+                {/* Optional Composio Integration API Key */}
                 <div className="mt-3.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#EFEFEF]">
                       <PlugZap className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
-                      <span>Composio MCP Catalog</span>
+                      <span>Composio Integration Catalog</span>
                       <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--text-secondary)]">
                         Optional
                       </span>

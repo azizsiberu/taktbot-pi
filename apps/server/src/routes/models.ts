@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { SUGGESTED_MODELS, type AgyModelOption, type ModelsResponse } from '@takt/shared';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgyManagementRunner } from '../runner/runner.js';
 
 function classifyModelGroup(id: string, label: string): string {
   const lower = `${id} ${label}`.toLowerCase();
@@ -32,7 +32,7 @@ export function parseAgyModelsOutput(stdout: string): AgyModelOption[] {
   return models;
 }
 
-function fetchAgyModels(runner: AgyRunner): Promise<AgyModelOption[]> {
+function fetchAgyModels(runner: AgyManagementRunner): Promise<AgyModelOption[]> {
   return new Promise((resolve) => {
     let stdout = '';
     const child = runner.spawnAgyCommand(['models']);
@@ -66,7 +66,7 @@ function fetchAgyModels(runner: AgyRunner): Promise<AgyModelOption[]> {
   });
 }
 
-export function createModelsRoutes(deps: { runner: AgyRunner }): Hono {
+export function createModelsRoutes(deps: { runner: AgyManagementRunner }): Hono {
   const app = new Hono();
   let cached: { models: AgyModelOption[]; fetchedAt: number; targetKey: string } | null = null;
   const CACHE_TTL_MS = 5 * 60_000;

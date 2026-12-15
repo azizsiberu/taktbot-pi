@@ -75,11 +75,20 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       cwd TEXT NOT NULL,
       agent_name TEXT,
       model TEXT,
+      provider_id TEXT,
+      model_id TEXT,
       permission_mode TEXT NOT NULL DEFAULT 'workspace',
       system_rules TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS composio_bot_toolkits (
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      toolkit_slug TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (bot_id, toolkit_slug)
     );
 
     CREATE TABLE IF NOT EXISTS rooms (
@@ -98,6 +107,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
     CREATE TABLE IF NOT EXISTS room_bot_sessions (
       room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
       bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      conversation_id TEXT,
       agy_conversation_id TEXT,
       last_active_at TEXT,
       PRIMARY KEY (room_id, bot_id)
@@ -286,6 +296,11 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   ensureColumn(sqlite, 'messages', 'delegation_targets_json', 'TEXT');
   ensureColumn(sqlite, 'messages', 'memory_mutations_json', "TEXT NOT NULL DEFAULT '[]'");
 
+  ensureColumn(sqlite, 'bots', 'provider_id', 'TEXT');
+  ensureColumn(sqlite, 'bots', 'model_id', 'TEXT');
+  ensureColumn(sqlite, 'room_bot_sessions', 'conversation_id', 'TEXT');
+  sqlite.exec('UPDATE room_bot_sessions SET conversation_id = agy_conversation_id WHERE conversation_id IS NULL AND agy_conversation_id IS NOT NULL');
+
   const db = drizzle(sqlite, { schema });
   return { db, sqlite };
 }
@@ -300,6 +315,8 @@ export function mapBotRow(row: schema.BotRow): Bot {
     cwd: row.cwd,
     agentName: row.agentName,
     model: row.model,
+    providerId: row.providerId ?? null,
+    modelId: row.modelId ?? null,
     permissionMode: (row.permissionMode as PermissionMode) || 'workspace',
     systemRules: row.systemRules,
     isActive: Boolean(row.isActive),

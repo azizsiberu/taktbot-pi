@@ -16,6 +16,6 @@
     "start": "npm --workspace @takt/server run start"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   }
 }

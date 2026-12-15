@@ -123,7 +123,7 @@ bots/
 
 ### 1. Install & Sign In to Antigravity CLI (`agy`)
 
-**Prerequisites:** Node.js `>= 20` (tested on Node 22 / 24) and Antigravity CLI (`agy`).
+**Prerequisites:** Node.js `>= 22.19` (tested on Node 24) and Antigravity CLI (`agy`).
 
 #### Windows (PowerShell)
 
@@ -298,6 +298,7 @@ Tell `@chief` in plain chat what kind of specialists you need (or click **`+` â†
 | `NODE_ENV` | `development` | `development` or `production` |
 | `TAKT_DATA_DIR` | `./data` | Directory for SQLite database (`takt.db`) |
 | `TAKT_BOTS_DIR` | `./bots` | Root directory for per-bot isolated workspaces |
+| `TAKT_AGENT_RUNTIME` | `agy` | Set to `pi` to opt the dispatcher and routines into the experimental Pi runtime; Agy-backed management and onboarding surfaces remain active, and live provider/tool parity is not yet release-verified |
 | `TAKT_AGY_MODE` | `auto` (dev) / `cli` (prod) | `cli` (strict real `agy`), `auto` (real `agy` if found, else mock), or `mock` |
 | `TAKT_AGY_BIN` | `agy` | Explicit path to the local `agy` executable if not on `PATH` |
 | `TAKT_PRINT_TIMEOUT` | `300s` | Per-run timeout passed to `agy --print-timeout` |
@@ -383,7 +384,7 @@ Then expose port `3001` safely via **Tailscale** (`http://<tailscale-ip>:3001`) 
 The `Dockerfile` installs the official Antigravity CLI (`agy`) directly inside the non-root container (`uid=1001`) and persists your SQLite DB (`takt_data`), bot workspaces (`takt_bots`), and `agy` credentials (`takt_gemini`) across restarts and rebuilds:
 
 ```bash
-# 1. Build and start the container (includes Node 22 + Takt + agy CLI)
+# 1. Build and start the container (includes Node 24 + Takt + agy CLI)
 docker compose up -d --build
 
 # 2. Sign in to agy CLI inside the container once (prints an OAuth URL + one-time code to open in your browser)

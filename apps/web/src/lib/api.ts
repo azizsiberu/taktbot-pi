@@ -27,6 +27,8 @@ import type {
   Message,
   MessageAttachment,
   ModelsResponse,
+  PiModelOption,
+  PiProviderOption,
   PluginsResponse,
   Room,
   Routine,
@@ -102,6 +104,42 @@ export const api = {
     request<{ authenticated: boolean; user: null }>('/api/auth/logout', {
       method: 'POST',
     }),
+
+  getPiProviders: () => request<{ providers: PiProviderOption[] }>('/api/pi/providers'),
+
+  getPiModels: (providerId?: string, force = false) => {
+    const query = new URLSearchParams();
+    if (providerId) query.set('provider', providerId);
+    if (force) query.set('refresh', '1');
+    const suffix = query.size ? `?${query.toString()}` : '';
+    return request<{ models: PiModelOption[] }>(`/api/pi/models${suffix}`);
+  },
+
+  startPiLogin: (providerId: string, authType: 'api_key' | 'oauth') =>
+    request<{ flowId: string; expiresAt: string }>('/api/pi/login', {
+      method: 'POST',
+      body: JSON.stringify({ providerId, authType }),
+    }),
+
+  getPiLoginNext: (flowId: string) => request<{
+    id?: string;
+    type?: 'event' | 'prompt';
+    done?: boolean;
+    error?: string | null;
+    event?: { type: 'info' | 'auth_url' | 'device_code' | 'progress'; message?: string; url?: string; instructions?: string; links?: Array<{ url: string; label?: string }>; userCode?: string; verificationUri?: string; intervalSeconds?: number; expiresInSeconds?: number };
+    prompt?: { type: 'text' | 'secret' | 'manual_code' | 'select'; message: string; placeholder?: string; options?: Array<{ id: string; label: string; description?: string }> };
+  }>(`/api/pi/login/${encodeURIComponent(flowId)}/next`),
+
+  respondPiLogin: (flowId: string, id: string, value: string) =>
+    request<{ accepted: boolean }>(`/api/pi/login/${encodeURIComponent(flowId)}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ id, value }),
+    }),
+
+  cancelPiLogin: (flowId: string) => request<{ canceled: boolean }>(`/api/pi/login/${encodeURIComponent(flowId)}/cancel`, { method: 'POST' }),
+
+  disconnectPiProvider: (providerId: string) =>
+    request<{ disconnected: boolean; providerId: string }>(`/api/pi/providers/${encodeURIComponent(providerId)}`, { method: 'DELETE' }),
 
   getHealth: () => request<HealthResponse>('/api/health'),
 
@@ -538,6 +576,12 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(callbackUrl ? { callbackUrl } : {}),
       }
+    ),
+
+  setComposioToolkitAccess: (slug: string, botId: string, enabled: boolean) =>
+    request<ComposioCatalogResponse>(
+      `/api/composio/toolkits/${encodeURIComponent(slug)}/access/${encodeURIComponent(botId)}`,
+      { method: 'PUT', body: JSON.stringify({ enabled }) }
     ),
 
   disconnectComposioToolkit: (accountId: string) =>

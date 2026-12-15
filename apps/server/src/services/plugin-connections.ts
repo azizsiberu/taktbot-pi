@@ -12,7 +12,7 @@ import type {
 } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { appMeta } from '../db/schema.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgyManagementRunner } from '../runner/runner.js';
 
 const PLUGIN_CONNECTIONS_META_KEY = 'plugin_connections_v1';
 const OAUTH_PENDING_TTL_MS = 10 * 60 * 1000;
@@ -182,7 +182,7 @@ function quotePosix(arg: string): string {
 }
 
 function runSshCommand(
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   remoteCmd: string,
   timeoutMs = 10_000
 ): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -285,7 +285,7 @@ function getLocalGlobalMcpConfigPath(): string {
 }
 
 async function readGlobalMcpConfig(
-  runner: AgyRunner
+  runner: AgyManagementRunner
 ): Promise<{ mcpServers: Record<string, RawPluginMcpEntry> }> {
   const settings = runner.getSettings();
   if (settings.transport === 'ssh') {
@@ -324,7 +324,7 @@ async function readGlobalMcpConfig(
 }
 
 async function writeGlobalMcpConfig(
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   data: { mcpServers: Record<string, RawPluginMcpEntry> }
 ): Promise<void> {
   const payload = JSON.stringify(data, null, 2) + '\n';
@@ -351,7 +351,7 @@ async function writeGlobalMcpConfig(
 }
 
 export async function upsertGlobalMcpEntry(
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   key: string,
   entry: RawPluginMcpEntry
 ): Promise<void> {
@@ -360,7 +360,7 @@ export async function upsertGlobalMcpEntry(
   await writeGlobalMcpConfig(runner, cfg);
 }
 
-export async function deleteGlobalMcpEntry(runner: AgyRunner, key: string): Promise<void> {
+export async function deleteGlobalMcpEntry(runner: AgyManagementRunner, key: string): Promise<void> {
   const cfg = await readGlobalMcpConfig(runner);
   if (key in cfg.mcpServers) {
     delete cfg.mcpServers[key];
@@ -371,7 +371,7 @@ export async function deleteGlobalMcpEntry(runner: AgyRunner, key: string): Prom
 // --- Read installed plugin's mcp_config.json & auth.json (Local + SSH, cached) ---
 
 async function readPluginJsonFile<T>(
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   pluginPath: string | undefined,
   fileName: string
 ): Promise<T | null> {
@@ -414,12 +414,12 @@ async function readPluginJsonFile<T>(
   return data;
 }
 
-function readPluginMcpConfig(runner: AgyRunner, pluginPath?: string): Promise<RawPluginMcpFile | null> {
+function readPluginMcpConfig(runner: AgyManagementRunner, pluginPath?: string): Promise<RawPluginMcpFile | null> {
   return readPluginJsonFile<RawPluginMcpFile>(runner, pluginPath, 'mcp_config.json');
 }
 
 function readPluginAuthConfig(
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   pluginPath?: string
 ): Promise<RawPluginAuthFile | null> {
   return readPluginJsonFile<RawPluginAuthFile>(runner, pluginPath, 'auth.json');
@@ -496,7 +496,7 @@ function inspectPluginMcpMetadata(
 
 export async function enrichPluginsWithConnections(
   db: TaktDb,
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   plugins: AgyPlugin[]
 ): Promise<AgyPlugin[]> {
   const storedMap = loadStoredConnections(db);
@@ -768,7 +768,7 @@ async function fetchAuthIdentityLabel(
 }
 
 export async function startPluginOAuth(opts: {
-  runner: AgyRunner;
+  runner: AgyManagementRunner;
   pluginName: string;
   pluginPath?: string;
   allInstalledPlugins?: AgyPlugin[];
@@ -1223,7 +1223,7 @@ async function verifyNotionToken(
 
 export async function completePluginOAuth(opts: {
   db: TaktDb;
-  runner: AgyRunner;
+  runner: AgyManagementRunner;
   code: string;
   state: string;
 }): Promise<{
@@ -1356,7 +1356,7 @@ function interpolateString(template: string, vars: Record<string, string>): stri
 
 export async function connectPluginWithCredentials(opts: {
   db: TaktDb;
-  runner: AgyRunner;
+  runner: AgyManagementRunner;
   pluginName: string;
   pluginPath?: string;
   method: 'stdio_token' | 'bearer' | 'variables';
@@ -1511,7 +1511,7 @@ export async function connectPluginWithCredentials(opts: {
 
 async function refreshSingleConnection(
   db: TaktDb,
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   conn: StoredPluginConnection
 ): Promise<StoredPluginConnection> {
   if (
@@ -1580,7 +1580,7 @@ async function refreshSingleConnection(
   return updated;
 }
 
-export async function refreshExpiringPluginTokens(db: TaktDb, runner: AgyRunner): Promise<void> {
+export async function refreshExpiringPluginTokens(db: TaktDb, runner: AgyManagementRunner): Promise<void> {
   const storedMap = loadStoredConnections(db);
   const now = Date.now();
   const refreshedTokens = new Set<string>();
@@ -1613,7 +1613,7 @@ export async function refreshExpiringPluginTokens(db: TaktDb, runner: AgyRunner)
  */
 export async function getPluginRuntimeEnv(
   db: TaktDb,
-  runner: AgyRunner
+  runner: AgyManagementRunner
 ): Promise<Record<string, string>> {
   await refreshExpiringPluginTokens(db, runner).catch(() => {});
 
@@ -1644,7 +1644,7 @@ export function buildPluginAuthRuntimeHint(env: Record<string, string>): string 
 
 export async function testPluginConnection(opts: {
   db: TaktDb;
-  runner: AgyRunner;
+  runner: AgyManagementRunner;
   pluginName: string;
 }): Promise<{ ok: boolean; toolCount: number | null; accountLabel: string | null; error?: string }> {
   const keyLower = opts.pluginName.toLowerCase();
@@ -1760,7 +1760,7 @@ export async function testPluginConnection(opts: {
 
 export async function disconnectPluginConnection(opts: {
   db: TaktDb;
-  runner: AgyRunner;
+  runner: AgyManagementRunner;
   pluginName: string;
 }): Promise<void> {
   const keyLower = opts.pluginName.toLowerCase();

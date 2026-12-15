@@ -5,6 +5,7 @@ import {
   DEFAULT_APP_NAME,
   type ActiveRunInfo,
   type AgyModelOption,
+  type PiModelOption,
   type AgyPlugin,
   type AppBranding,
   type AuthUser,
@@ -45,7 +46,8 @@ import { BotModal } from './components/BotModal';
 import { RoomModal } from './components/RoomModal';
 import { ExtensionsModal, type ExtensionsTab } from './components/ExtensionsModal';
 import { UsageModal } from './components/UsageModal';
-import { ConnectionModal } from './components/ConnectionModal';
+
+import { ProviderConnectionsModal } from './components/ProviderConnectionsModal';
 import { ConnectionWarningBanner } from './components/ConnectionWarningBanner';
 import { FileViewerModal } from './components/FileViewerModal';
 import { SecretsModal } from './components/SecretsModal';
@@ -108,6 +110,7 @@ export function App() {
   const [pluginCatalog, setPluginCatalog] = useState<PluginCatalogItem[]>([]);
   const [pluginsAgyAvailable, setPluginsAgyAvailable] = useState(false);
   const [models, setModels] = useState<AgyModelOption[]>([]);
+  const [piModels, setPiModels] = useState<PiModelOption[]>([]);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [usageModalOpen, setUsageModalOpen] = useState(false);
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
@@ -523,14 +526,24 @@ export function App() {
     [upsertSecretRequest]
   );
 
+  const refreshPiModels = useCallback(async (force = false) => {
+    try {
+      const result = await api.getPiModels(undefined, force);
+      setPiModels(result.models);
+    } catch {
+      setPiModels([]);
+    }
+  }, []);
+
   const loadWorkspace = useCallback(async () => {
     try {
-      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes, secretReqRes] = await Promise.all([
+      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes, piModelsRes, secretReqRes] = await Promise.all([
         api.getHealth(),
         api.getBots(),
         api.getRooms(),
         api.getPlugins().catch(() => null),
         api.getModels().catch(() => null),
+        api.getPiModels().catch(() => null),
         api.getSecretRequests().catch(() => null),
       ]);
       setServerOffline(false);
@@ -550,6 +563,9 @@ export function App() {
       }
       if (modelsRes) {
         setModels(modelsRes.models);
+      }
+      if (piModelsRes) {
+        setPiModels(piModelsRes.models);
       }
       if (secretReqRes) {
         setSecretRequests(secretReqRes.requests);
@@ -978,7 +994,7 @@ export function App() {
                     s.botId === event.botId
                       ? {
                           ...s,
-                          agyConversationId: event.conversationId,
+                          conversationId: event.conversationId,
                           lastActiveAt: event.timestamp,
                         }
                       : s
@@ -988,7 +1004,7 @@ export function App() {
                     {
                       roomId: event.roomId,
                       botId: event.botId,
-                      agyConversationId: event.conversationId,
+                      conversationId: event.conversationId,
                       lastActiveAt: event.timestamp,
                     },
                   ];
@@ -1878,7 +1894,9 @@ export function App() {
           room={activeRoom}
           bots={bots}
           activeBot={selectedBot}
+          agentRuntime={health?.agentRuntime ?? 'agy'}
           models={models}
+          piModels={piModels}
           roomActiveRuns={roomActiveRuns}
           sending={sending}
           replyTo={
@@ -1913,6 +1931,12 @@ export function App() {
           }}
           onCancelRun={(runId) => void handleCancelRun(runId)}
           onSelectModel={(botId, model) => handleUpdateBot(botId, { model })}
+          onSelectPiModel={(botId, model) => handleUpdateBot(botId, {
+            model: model ? `${model.providerId}/${model.id}` : null,
+            providerId: model?.providerId ?? null,
+            modelId: model?.id ?? null,
+          })}
+          onOpenProviders={() => setConnectionModalOpen(true)}
           onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           externalDraft={externalDraft}
@@ -1936,13 +1960,16 @@ export function App() {
             room={activeRoom}
             workspaceMeta={workspaceMeta}
             globalPlugins={globalPlugins}
+            agentRuntime={health?.agentRuntime ?? 'agy'}
             models={models}
+            piModels={piModels}
             usage={usage}
             activeRuns={activeRuns}
             memoryRefreshTick={memoryRefreshTick}
             onCloseMobile={() => setInspectorOpen(false)}
             onEditBot={(bot) => setBotModalState({ open: true, bot })}
             onOpenExtensions={(tab) => setExtensionsModal({ open: true, tab })}
+            onOpenProviders={() => setConnectionModalOpen(true)}
             onOpenKnowledge={(opts) => {
               if (opts?.entryId) {
                 setKnowledgeModal({ open: true, entryId: opts.entryId });
@@ -1996,7 +2023,10 @@ export function App() {
         {botModalState.open && (
           <BotModal
             bot={botModalState.bot}
+            agentRuntime={health?.agentRuntime ?? 'agy'}
             models={models}
+            piModels={piModels}
+            onOpenProviders={() => setConnectionModalOpen(true)}
             onClose={() => setBotModalState({ open: false, bot: null })}
             onCreate={handleCreateBot}
             onUpdate={handleUpdateBot}
@@ -2013,13 +2043,12 @@ export function App() {
         )}
 
         {connectionModalOpen && (
-          <ConnectionModal
+          <ProviderConnectionsModal
             onClose={() => setConnectionModalOpen(false)}
-            onSaved={async () => {
-              await loadWorkspace();
-            }}
+            onProvidersChanged={() => void refreshPiModels(true)}
           />
         )}
+
 
         {brandingModalOpen && (
           <BrandingModal
@@ -2070,6 +2099,7 @@ export function App() {
             bots={bots}
             initialBotId={selectedBot?.id ?? bots[0]?.id ?? null}
             initialTab={extensionsModal.tab}
+            agentRuntime={health?.agentRuntime ?? 'agy'}
             agyAvailable={pluginsAgyAvailable}
             plugins={globalPlugins}
             catalog={pluginCatalog}

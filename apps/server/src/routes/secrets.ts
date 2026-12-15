@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { CreateSecretRequestInput, SecretScope, UpsertSecretInput } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { rooms } from '../db/schema.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgentRunner } from '../runner/runner.js';
 import type { SecretRequestHub } from '../services/secret-requests.js';
 import {
   assertEnvName,
@@ -26,7 +26,7 @@ export function createSecretsRoutes(deps: {
   sessionSecret: string;
   dataDir: string;
   secretRequestHub: SecretRequestHub;
-  runner: AgyRunner;
+  runner: AgentRunner;
 }): Hono {
   const app = new Hono();
 

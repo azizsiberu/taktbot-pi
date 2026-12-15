@@ -23,12 +23,26 @@ export const bots = sqliteTable('bots', {
   cwd: text('cwd').notNull(),
   agentName: text('agent_name'),
   model: text('model'),
+  providerId: text('provider_id'),
+  modelId: text('model_id'),
   permissionMode: text('permission_mode').notNull().default('workspace'),
   systemRules: text('system_rules').notNull().default(''),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
+
+export const composioBotToolkits = sqliteTable(
+  'composio_bot_toolkits',
+  {
+    botId: text('bot_id')
+      .notNull()
+      .references(() => bots.id, { onDelete: 'cascade' }),
+    toolkitSlug: text('toolkit_slug').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.botId, table.toolkitSlug] })]
+);
 
 export const rooms = sqliteTable('rooms', {
   id: text('id').primaryKey(),
@@ -52,6 +66,7 @@ export const roomBotSessions = sqliteTable(
     botId: text('bot_id')
       .notNull()
       .references(() => bots.id, { onDelete: 'cascade' }),
+    conversationId: text('conversation_id'),
     agyConversationId: text('agy_conversation_id'),
     lastActiveAt: text('last_active_at'),
   },

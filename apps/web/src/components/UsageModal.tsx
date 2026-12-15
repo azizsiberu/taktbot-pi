@@ -85,7 +85,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
               </h2>
             </div>
             <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
-              Live agy account limits + Takt per-bot token telemetry
+              Provider account usage (when supported) + Takt token telemetry
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -115,22 +115,22 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
             </div>
           )}
 
-          {/* 1. Live agy Account Quota */}
+          {/* 1. Optional Provider Account Usage */}
           <section>
             <div className="mb-2.5 flex items-center justify-between">
               <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                Antigravity Account Quota (agy /usage)
+                Provider account quota (when supported)
               </span>
               {usage?.remainingCredits !== null && usage?.remainingCredits !== undefined && (
                 <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)]">
-                  AI Credits: {usage.remainingCredits}
+                  Remaining credits: {usage.remainingCredits}
                 </span>
               )}
             </div>
 
             {loading && !usage ? (
               <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 font-mono-tabular text-[12px] text-[var(--text-muted)]">
-                Fetching live quota from agy CLI…
+                Loading provider account usage…
               </div>
             ) : usage && usage.quotas.length > 0 ? (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -163,9 +163,9 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
               </div>
             ) : (
               <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 font-mono-tabular text-[12px] text-[var(--text-muted)]">
-                {usage?.agyAvailable
-                  ? 'No quota buckets returned by agy /usage.'
-                  : 'agy CLI is not available — running local telemetry only.'}
+                {usage?.accountUsageAvailable
+                  ? 'The connected provider did not return quota details.'
+                  : 'Provider quota details are unavailable. Token telemetry is shown below.'}
               </div>
             )}
           </section>

@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Unplug,
 } from 'lucide-react';
-import type { ComposioStatusResponse, ComposioToolkitItem } from '@takt/shared';
+import type { Bot, ComposioStatusResponse, ComposioToolkitItem } from '@takt/shared';
 import { api } from '../lib/api';
 
 interface ComposioCatalogSectionProps {
@@ -81,12 +81,16 @@ function ToolkitRow({
   disabled,
   onConnect,
   onDisconnect,
+  bots,
+  onToggleAccess,
 }: {
   toolkit: ComposioToolkitItem;
   isBusy: boolean;
   disabled: boolean;
   onConnect: (tk: ComposioToolkitItem) => void;
   onDisconnect: (tk: ComposioToolkitItem) => void;
+  bots: Bot[];
+  onToggleAccess: (tk: ComposioToolkitItem, botId: string, enabled: boolean) => void;
 }) {
   return (
     <div className="group flex items-center justify-between gap-3 rounded-[12px] px-2 py-2 transition-colors hover:bg-white/[0.035]">
@@ -97,6 +101,26 @@ function ToolkitRow({
           <div className="truncate text-[12px] text-[#7D7D7D]">
             {toolkit.connected ? 'Connected via Composio' : toolkit.description}
           </div>
+          {toolkit.connected && (
+            <details className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
+              <summary className="w-fit cursor-pointer select-none hover:text-white">Bot access</summary>
+              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                {bots.map((bot) => (
+                  <label key={bot.id} className="inline-flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={toolkit.authorizedBotIds?.includes(bot.id) ?? false}
+                      disabled={disabled}
+                      onChange={(event) => onToggleAccess(toolkit, bot.id, event.currentTarget.checked)}
+                      className="accent-[#0099FF]"
+                    />
+                    <span>{bot.name}</span>
+                  </label>
+                ))}
+                {bots.length === 0 && <span>No bots available.</span>}
+              </div>
+            </details>
+          )}
         </div>
       </div>
 
@@ -140,6 +164,7 @@ function ToolkitRow({
 export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionProps) {
   const [status, setStatus] = useState<ComposioStatusResponse | null>(null);
   const [toolkits, setToolkits] = useState<ComposioToolkitItem[]>([]);
+  const [bots, setBots] = useState<Bot[]>([]);
   const [loading, setLoading] = useState(true);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [busySlug, setBusySlug] = useState<string | null>(null);
@@ -231,6 +256,10 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
   }, []);
 
   useEffect(() => {
+    void api.getBots().then((result) => setBots(result.bots)).catch(() => setBots([]));
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadCatalog(searchQuery);
     }, 200);
@@ -266,7 +295,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       setStatus(res.status);
       setToolkits(res.toolkits);
       setApiKeyInput('');
-      setNotice('Composio connected and synced as global MCP `takt-composio` for all bots.');
+      setNotice('Composio connected. Grant access to each toolkit per bot.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to connect Composio API key.');
     } finally {
@@ -282,7 +311,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       const res = await api.disconnectComposio();
       setStatus(res.status);
       setToolkits([]);
-      setNotice('Disconnected Composio and removed `takt-composio` from global MCP.');
+      setNotice('Disconnected Composio and removed all bot toolkit grants.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to disconnect Composio.');
     } finally {
@@ -303,6 +332,24 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to open OAuth for ${toolkit.name}.`);
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
+  const handleToggleAccess = async (toolkit: ComposioToolkitItem, botId: string, enabled: boolean) => {
+    setError(null);
+    setNotice(null);
+    setBusySlug(toolkit.slug);
+    try {
+      const response = await api.setComposioToolkitAccess(toolkit.slug, botId, enabled);
+      setStatus(response.status);
+      setToolkits(response.toolkits);
+      const bot = bots.find((item) => item.id === botId);
+      setNotice(`${toolkit.name} access ${enabled ? 'granted to' : 'removed from'} ${bot?.name ?? 'bot'}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update bot access.');
+      void loadCatalog(searchQuery);
     } finally {
       setBusySlug(null);
     }
@@ -376,6 +423,12 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
         </div>
       )}
 
+      {status?.lastError && (
+        <div className="rounded-[10px] border border-[rgba(217,83,79,0.3)] bg-[rgba(217,83,79,0.07)] px-3 py-2 text-[12px] text-[#E68A87]">
+          {status.lastError}
+        </div>
+      )}
+
       {notice && (
         <div className="rounded-[10px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2 text-[12px] text-[#9FD4FF]">
           {notice}
@@ -400,9 +453,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
             </a>
           </div>
           <p className="mt-1.5 text-[12px] leading-[1.5] text-[var(--text-secondary)]">
-            Add your Composio API key to unlock 1-click OAuth apps (Figma, Instagram, TikTok,
-            GitHub, Slack, Linear, HubSpot, and more). Native <code>agy</code> plugins (Google
-            Workspace, Notion, Cloudflare, ClickUp) are excluded automatically.
+            Add your Composio API key to browse and connect external services, then grant each connected toolkit to specific bots.
           </p>
           <form onSubmit={(e) => void handleConnectKey(e)} className="mt-3 flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
@@ -428,7 +479,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Clean GrokBot-style single-row category pill bar */}
+          {/* Category filters keep the complete Composio catalog easy to browse. */}
           {toolkits.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -552,6 +603,8 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                         disabled={busySlug !== null}
                         onConnect={(item) => void handleConnectToolkit(item)}
                         onDisconnect={(item) => void handleDisconnectToolkit(item)}
+                        bots={bots}
+                        onToggleAccess={(item, botId, enabled) => void handleToggleAccess(item, botId, enabled)}
                       />
                     ))}
                   </div>
@@ -589,6 +642,8 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                           disabled={busySlug !== null}
                           onConnect={(item) => void handleConnectToolkit(item)}
                           onDisconnect={(item) => void handleDisconnectToolkit(item)}
+                          bots={bots}
+                          onToggleAccess={(item, botId, enabled) => void handleToggleAccess(item, botId, enabled)}
                         />
                       ))}
                     </div>

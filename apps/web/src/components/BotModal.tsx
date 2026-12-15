@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Trash2, X } from 'lucide-react';
 import {
   EDITORIAL_BOT_COLORS,
   type AgyModelOption,
+  type PiModelOption,
   type Bot,
   type CreateBotInput,
   type PermissionMode,
@@ -12,29 +13,29 @@ import {
 
 interface BotModalProps {
   bot?: Bot | null;
+  agentRuntime: 'agy' | 'pi';
   models: AgyModelOption[];
+  piModels: PiModelOption[];
+  onOpenProviders: () => void;
   onClose: () => void;
   onCreate: (input: CreateBotInput) => Promise<void>;
   onUpdate: (botId: string, input: UpdateBotInput) => Promise<void>;
   onDelete?: (botId: string) => Promise<void>;
 }
 
-export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }: BotModalProps) {
+export function BotModal({ bot, agentRuntime, models, piModels, onOpenProviders, onClose, onCreate, onUpdate, onDelete }: BotModalProps) {
   const isEdit = Boolean(bot);
-  const groupedModels = useMemo(() => {
-    const groups = new Map<string, AgyModelOption[]>();
-    for (const m of models) {
-      const list = groups.get(m.group) ?? [];
-      list.push(m);
-      groups.set(m.group, list);
-    }
-    return Array.from(groups.entries());
-  }, [models]);
+
   const [handle, setHandle] = useState(bot?.handle ?? '@');
   const [name, setName] = useState(bot?.name ?? '');
   const [tagline, setTagline] = useState(bot?.tagline ?? '');
   const [color, setColor] = useState(bot?.color ?? EDITORIAL_BOT_COLORS[0].hex);
-  const [model, setModel] = useState(bot?.model ?? '');
+
+  const [piModel, setPiModel] = useState(bot?.providerId && bot.modelId ? `${bot.providerId}/${bot.modelId}` : '');
+  const [agyModel, setAgyModel] = useState(bot?.providerId ? '' : bot?.model ?? '');
+  const [modelTouched, setModelTouched] = useState(false);
+  const [agyModelTouched, setAgyModelTouched] = useState(false);
+  const legacyModelNeedsReselect = Boolean(bot?.model && !(bot.providerId && bot.modelId));
   const [agentName, setAgentName] = useState(bot?.agentName ?? '');
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(
     bot?.permissionMode ?? 'workspace'
@@ -53,23 +54,37 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
 
     setSaving(true);
     try {
+      const separator = piModel.indexOf('/');
+      const selectedProviderId = separator > 0 ? piModel.slice(0, separator) : null;
+      const selectedModelId = separator > 0 ? piModel.slice(separator + 1) : null;
       if (bot) {
-        await onUpdate(bot.id, {
+        const update: UpdateBotInput = {
           name: name.trim(),
           tagline: tagline.trim(),
           color,
-          model: model.trim() || null,
           agentName: agentName.trim() || null,
           permissionMode,
           systemRules: systemRules.trim(),
-        });
+        };
+        if (agentRuntime === 'pi' && modelTouched) {
+          update.model = piModel.trim() || null;
+          update.providerId = selectedProviderId;
+          update.modelId = selectedModelId;
+        } else if (agentRuntime === 'agy' && agyModelTouched) {
+          update.model = agyModel.trim() || null;
+          update.providerId = null;
+          update.modelId = null;
+        }
+        await onUpdate(bot.id, update);
       } else {
         await onCreate({
           handle: handle.trim(),
           name: name.trim(),
           tagline: tagline.trim(),
           color,
-          model: model.trim() || null,
+          model: agentRuntime === 'pi' ? piModel.trim() || null : agyModel.trim() || null,
+          providerId: agentRuntime === 'pi' ? selectedProviderId : null,
+          modelId: agentRuntime === 'pi' ? selectedModelId : null,
           agentName: agentName.trim() || null,
           permissionMode,
           systemRules: systemRules.trim(),
@@ -201,27 +216,43 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                Model Override
+                Model
               </label>
-              <select
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
-              >
-                <option value="">Default (CLI setting)</option>
-                {groupedModels.map(([group, opts]) => (
-                  <optgroup key={group} label={group}>
-                    {opts.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
+              {agentRuntime === 'pi' ? (
+                <>
+                  <select
+                    value={piModel}
+                    onChange={(e) => { setPiModel(e.target.value); setModelTouched(true); }}
+                    className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                  >
+                    <option value="">Select a connected provider model</option>
+                    {piModels.map((m) => (
+                      <option key={`${m.providerId}/${m.id}`} value={`${m.providerId}/${m.id}`}>
+                        {m.providerId} — {m.name}
                       </option>
                     ))}
-                  </optgroup>
-                ))}
-                {model && !models.some((m) => m.id === model) && (
-                  <option value={model}>{model}</option>
-                )}
-              </select>
+                    {piModel && !piModels.some((m) => `${m.providerId}/${m.id}` === piModel) && <option value={piModel}>{piModel} (reselect provider/model)</option>}
+                  </select>
+                  {legacyModelNeedsReselect && !modelTouched && (
+                    <p role="status" className="mt-1.5 text-[11px] text-amber-300">
+                      This bot has a legacy model selection. Choose a provider model to use Pi; saving other settings will keep the legacy value.
+                    </p>
+                  )}
+                  <button type="button" onClick={onOpenProviders} className="mt-1.5 text-[11px] text-[#7CC8FF] hover:underline">
+                    Connect or manage model providers
+                  </button>
+                </>
+              ) : (
+                <select
+                  value={agyModel}
+                  onChange={(event) => { setAgyModel(event.target.value); setAgyModelTouched(true); }}
+                  className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                >
+                  <option value="">Default (CLI setting)</option>
+                  {models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                  {agyModel && !models.some((model) => model.id === agyModel) && <option value={agyModel}>{agyModel}</option>}
+                </select>
+              )}
             </div>
             <div>
               <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
@@ -240,18 +271,20 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-              Custom agy Agent (Optional)
-            </label>
-            <input
-              type="text"
-              value={agentName}
-              onChange={(e) => setAgentName(e.target.value)}
-              placeholder="Passed as --agent <name>"
-              className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
-            />
-          </div>
+          {agentRuntime === 'agy' && (
+            <div>
+              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                Custom agy Agent (Optional)
+              </label>
+              <input
+                type="text"
+                value={agentName}
+                onChange={(e) => setAgentName(e.target.value)}
+                placeholder="Passed as --agent <name>"
+                className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
+              />
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">

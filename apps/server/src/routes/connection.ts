@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AgyConnectionResponse, UpdateAgyConnectionInput } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgyManagementRunner } from '../runner/runner.js';
 import {
   mergeAndValidateConnectionSettings,
   saveConnectionSettings,
@@ -9,7 +9,7 @@ import {
 
 export function createConnectionRoutes(deps: {
   db: TaktDb;
-  runner: AgyRunner;
+  runner: AgyManagementRunner;
   onConnectionChanged?: () => void;
 }): Hono {
   const app = new Hono();

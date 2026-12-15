@@ -30,6 +30,7 @@ import {
   type Bot,
   type BotSkill,
   type BotWorkspaceMeta,
+  type HealthResponse,
   type McpServerConfig,
   type PluginAuthMethod,
   type PluginCatalogItem,
@@ -43,6 +44,7 @@ interface ExtensionsModalProps {
   bots: Bot[];
   initialBotId: string | null;
   initialTab?: ExtensionsTab;
+  agentRuntime: HealthResponse['agentRuntime'];
   agyAvailable: boolean;
   plugins: AgyPlugin[];
   catalog: PluginCatalogItem[];
@@ -79,6 +81,7 @@ export function ExtensionsModal({
   bots,
   initialBotId,
   initialTab = 'plugins-mcp',
+  agentRuntime,
   agyAvailable,
   plugins,
   catalog,
@@ -1781,11 +1784,11 @@ export function ExtensionsModal({
                 </form>
               </section>
 
-              {/* 3.5 Composio MCP Catalog (excludes native agy plugins) */}
+              {/* 3.5 Full Composio MCP Catalog */}
               <ComposioCatalogSection searchQuery={query} />
 
-              {/* 4. Per-Bot Custom MCP Servers (.agents/mcp_config.json) */}
-              {targetBot && (
+              {/* Direct MCP configuration remains available only in the legacy Agy runtime. */}
+              {agentRuntime === 'agy' && targetBot && (
                 <section className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
                   <div className="flex items-center justify-between">
                     <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">

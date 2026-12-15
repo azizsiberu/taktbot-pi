@@ -13,7 +13,7 @@ import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
 import { appMeta, bots, messages, roomBotSessions, rooms, tasks, type RoomAttachmentRow } from '../db/schema.js';
 import { botMayReplyInRoom, personalRoomBotId, roomAllowsAutoRelay } from './room-policy.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgentRunner, RunExecutionResult } from '../runner/runner.js';
 import type { SessionQueue } from '../runner/queue.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { JobManager } from './jobs.js';
@@ -22,7 +22,7 @@ import {
   stageAttachmentsForBot,
   type StagedBotAttachment,
 } from './attachments.js';
-import { buildPluginAuthRuntimeHint, getPluginRuntimeEnv } from './plugin-connections.js';
+import { buildPluginAuthRuntimeHint } from './plugin-connections.js';
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
 import { inspectBotWorkspace } from './workspace.js';
 import { continuationPrompt, steerPromptAddition } from './live-steer.js';
@@ -160,7 +160,7 @@ function delegationColumns(delegation: MessageDelegation | null | undefined): {
 
 export interface DispatcherDeps {
   db: TaktDb;
-  runner: AgyRunner;
+  runner: AgentRunner;
   queue: SessionQueue;
   streamHub: StreamHub;
   printTimeout: string;
@@ -170,7 +170,7 @@ export interface DispatcherDeps {
 
 export class MessageDispatcher {
   private readonly db: TaktDb;
-  private readonly runner: AgyRunner;
+  private readonly runner: AgentRunner;
   private readonly queue: SessionQueue;
   private readonly streamHub: StreamHub;
   private readonly printTimeout: string;
@@ -598,7 +598,7 @@ export class MessageDispatcher {
       this.db
         .update(roomBotSessions)
         .set({
-          agyConversationId: conversationId ?? existing.agyConversationId,
+          conversationId: conversationId ?? existing.conversationId ?? existing.agyConversationId,
           lastActiveAt: now,
         })
         .where(and(eq(roomBotSessions.roomId, roomId), eq(roomBotSessions.botId, botId)))
@@ -609,7 +609,8 @@ export class MessageDispatcher {
         .values({
           roomId,
           botId,
-          agyConversationId: conversationId,
+          conversationId,
+          agyConversationId: null,
           lastActiveAt: now,
         })
         .run();
@@ -847,9 +848,9 @@ export class MessageDispatcher {
         if (activeTask) this.updateTaskMarkers(activeTask.id, 'in_progress');
 
         // Auto-refresh expiring OAuth tokens & collect env-delivered plugin tokens (e.g. Gmail/Google Workspace)
-        const pluginRuntimeEnv = await getPluginRuntimeEnv(this.db, this.runner).catch(
-          () => ({} as Record<string, string>)
-        );
+        const pluginRuntimeEnv = this.runner.getPluginRuntimeEnv
+          ? await this.runner.getPluginRuntimeEnv(this.db).catch(() => ({} as Record<string, string>))
+          : {};
         const secretEnv = this.sessionSecret
           ? resolveSecretsForBot(this.db, this.sessionSecret, opts.bot.id)
           : {};
@@ -859,7 +860,7 @@ export class MessageDispatcher {
           live.prompt = `${pluginAuthHint}\n\n${live.prompt}`;
           live.hintApplied = true;
         }
-        live.conversationId = sessionRow?.agyConversationId ?? null;
+        live.conversationId = sessionRow?.conversationId ?? sessionRow?.agyConversationId ?? null;
 
         if (this.canceledQueuedRuns.has(runId) || this.userCanceledRunIds.has(runId)) {
           this.db
@@ -880,9 +881,9 @@ export class MessageDispatcher {
         };
 
         let terminalEvent: TaktSseEvent | null = null;
-        let result: Awaited<ReturnType<AgyRunner['run']>> | null = null;
-        const mergedTraces: Awaited<ReturnType<AgyRunner['run']>>['traces'] = [];
-        const mergedSegments: Awaited<ReturnType<AgyRunner['run']>>['segments'] = [];
+        let result: RunExecutionResult | null = null;
+        const mergedTraces: RunExecutionResult['traces'] = [];
+        const mergedSegments: RunExecutionResult['segments'] = [];
         let mergedThoughts = '';
         let mergedDuration = 0;
         let sawDuration = false;
@@ -912,6 +913,7 @@ export class MessageDispatcher {
             bot: opts.bot,
             prompt: promptNow,
             conversationId: live.conversationId,
+            attachments: iterationIndex === 1 ? stagedAttachments : undefined,
             printTimeout: this.printTimeout,
             extraEnv: runEnv,
             onEvent: (event) => {

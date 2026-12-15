@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgentRunner } from '../runner/runner.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from '../services/dispatcher.js';
 
 export function createRunsRoutes(deps: {
-  runner: AgyRunner;
+  runner: AgentRunner;
   streamHub: StreamHub;
   dispatcher?: MessageDispatcher;
 }): Hono {

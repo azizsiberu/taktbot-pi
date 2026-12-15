@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { PLUGIN_CATALOG, type AgyPlugin, type PluginsResponse } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgyManagementRunner } from '../runner/runner.js';
 import {
   completePluginOAuth,
   connectPluginWithCredentials,
@@ -12,7 +12,7 @@ import {
 } from '../services/plugin-connections.js';
 
 function runAgyPluginCmd(
-  runner: AgyRunner,
+  runner: AgyManagementRunner,
   args: string[],
   timeoutMs = 90_000
 ): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -69,7 +69,7 @@ function isSafePluginName(value: string): boolean {
   return /^[a-zA-Z0-9._-]+$/.test(value);
 }
 
-async function listInstalledPlugins(db: TaktDb, runner: AgyRunner): Promise<AgyPlugin[]> {
+async function listInstalledPlugins(db: TaktDb, runner: AgyManagementRunner): Promise<AgyPlugin[]> {
   const res = await runAgyPluginCmd(runner, ['list', '--json'], 15_000);
   if (res.code !== 0) return [];
   try {
@@ -206,7 +206,7 @@ function renderOAuthCallbackHtml(opts: {
 </html>`;
 }
 
-export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyRunner }): Hono {
+export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyManagementRunner }): Hono {
   const app = new Hono();
 
   app.get('/', async (c) => {
