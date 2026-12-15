@@ -78,7 +78,7 @@ function AttachmentGallery({
               key={img.id}
               type="button"
               onClick={() => onOpenImage(img)}
-              title={`${img.name} — click to enlarge`}
+              title={`${img.name} - click to enlarge`}
               className="group relative overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] transition-colors hover:border-[var(--border-strong)]"
             >
               <img

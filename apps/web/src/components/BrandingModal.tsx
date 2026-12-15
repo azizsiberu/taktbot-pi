@@ -245,7 +245,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               <div className="inline-flex max-w-full items-center gap-2 rounded-t-[8px] border border-b-0 border-[var(--border-hairline)] bg-[var(--bg-hover)] px-3 py-1.5 text-[12px] text-[var(--text-primary)]">
                 {renderPreviewIcon(16)}
                 <span className="max-w-[200px] truncate font-medium">
-                  {displayName} — Multi-Bot Agent Workspace
+                  {displayName} - Multi-Bot Agent Workspace
                 </span>
                 <span className="ml-1 text-[#707070]">×</span>
               </div>

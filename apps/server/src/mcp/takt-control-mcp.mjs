@@ -224,7 +224,7 @@ const TOOLS = [
   {
     name: 'takt_create_routine',
     description:
-      'Create a scheduled or webhook-triggered routine for a specific PIC bot. Routines always run in that PIC bot’s own personal chat (DM) or a personal thread — never in group chats — in a fresh isolated session.',
+      'Create a scheduled or webhook-triggered routine for a specific PIC bot. Routines always run in that PIC bot’s own personal chat (DM) or a personal thread - never in group chats - in a fresh isolated session.',
     inputSchema: {
       type: 'object',
       properties: {

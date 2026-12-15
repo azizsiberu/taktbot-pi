@@ -264,7 +264,7 @@ export function FileViewerModal({
                   }`}
                 >
                   <span>
-                    File is larger than 1 MB — preview truncated. Use the Download button to view the full file.
+                    File is larger than 1 MB - preview truncated. Use the Download button to view the full file.
                   </span>
                 </div>
               )}

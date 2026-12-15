@@ -351,7 +351,7 @@ export function createTaktApp(opts: {
 
     return c.json(
       {
-        name: `${branding.appName} — Multi-Bot Agent Workspace`,
+        name: `${branding.appName} - Multi-Bot Agent Workspace`,
         short_name: branding.appName,
         description: `${branding.appName} - Self-hosted multi-bot agent workspace powered by Pi Agent.`,
         start_url: '/',

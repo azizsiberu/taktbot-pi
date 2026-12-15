@@ -40,7 +40,7 @@ export function SecretRequestCard({
         <div className="min-w-0 flex-1">
           <span className="font-mono-tabular font-semibold text-[var(--accent-success)]">{request.name}</span>{' '}
           {hintText && <span className="font-mono-tabular text-[var(--text-secondary)]">({hintText})</span>}{' '}
-          <span>saved securely to Vault — the bot never sees the value.</span>
+          <span>saved securely to Vault - the bot never sees the value.</span>
         </div>
       </motion.div>
     );
@@ -115,7 +115,7 @@ export function SecretRequestCard({
 
       <p className="mt-1.5 text-[12.5px] leading-[1.5] text-[var(--text-secondary)]">
         {request.description ||
-          `${bot ? `${bot.name} (${bot.handle})` : 'Bot'} requested ${request.title}. Stored encrypted in takt-vault — bots never read raw values.`}
+          `${bot ? `${bot.name} (${bot.handle})` : 'Bot'} requested ${request.title}. Stored encrypted in takt-vault - bots never read raw values.`}
       </p>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-2.5">

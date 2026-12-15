@@ -211,7 +211,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">Routines</h2>
             <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
-              Each bot has its own routines — always run in the bot&apos;s personal chat (DM), never in groups.
+              Each bot has its own routines - always run in the bot&apos;s personal chat (DM), never in groups.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -405,7 +405,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
 
                 <div className="flex items-center rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-secondary)]">
                   {reportTarget === 'muted'
-                    ? 'Silent — no message sent'
+                    ? 'Silent - no message sent'
                     : `Target: DM ${selectedPicBot?.handle ?? 'bot'}`}
                 </div>
               </div>

@@ -33,7 +33,7 @@ it('detects deferred opening promises that stopped before calling tools', () => 
   );
   assert.equal(isDeferredActionPromise('Halo! Ada yang bisa gue bantu hari ini?'), false);
   assert.equal(
-    isDeferredActionPromise('Saya akan senang membantu — topik apa yang mau kita pilih?'),
+    isDeferredActionPromise('Saya akan senang membantu - topik apa yang mau kita pilih?'),
     false
   );
 });

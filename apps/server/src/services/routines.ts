@@ -279,7 +279,7 @@ export class RoutineScheduler {
   }
 
   private resolveTargetRoomId(routine: Routine, bot: Bot): string | null {
-    // Routines always belong to their PIC bot's personal chat — never post into group chats like #hq
+    // Routines always belong to their PIC bot's personal chat - never post into group chats like #hq
     // unless the bot's own personal chat was deleted (handled by fallbackRoomId).
     const ownDmId = this.ownPersonalRoomId(bot.id);
 
@@ -458,7 +458,7 @@ export class RoutineScheduler {
       const guardrail = [
         `[Takt Routine Execution: "${routine.name}" | Trigger: ${source} | Fresh isolated session]`,
         '[Routine Guardrails:',
-        '- This is a fresh automated session with NO prior chat history — rely on your workspace memory, skills, and connectors.',
+        '- This is a fresh automated session with NO prior chat history - rely on your workspace memory, skills, and connectors.',
         '- NEVER send emails/messages to external people, post publicly, or delete data UNLESS explicitly instructed in the routine prompt below.',
         '- If the prompt asks you to stay quiet when there are no updates/changes, reply ONLY with `[SILENT]` so no message is posted.',
         '- If a required step fails or is blocked by missing auth/tools, start your reply with `[BLOCKED]` so Takt marks this routine as failed and notifies @chief.',

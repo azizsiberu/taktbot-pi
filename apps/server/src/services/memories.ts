@@ -73,7 +73,7 @@ export function assertNoSecretLeak(
         const plain = decryptSecret(sessionSecret, row.ciphertext, row.iv).trim();
         if (plain.length >= 8 && text.includes(plain)) {
           throw httpError(
-            `Memory content contains a secret value already stored in Takt Secret Vault (${row.name}). Never store raw secrets in Memory — reference the variable name ${row.name} instead.`,
+            `Memory content contains a secret value already stored in Takt Secret Vault (${row.name}). Never store raw secrets in Memory - reference the variable name ${row.name} instead.`,
             400
           );
         }
@@ -871,7 +871,7 @@ export function buildMemoryPromptContext(
   }
   if (indexLines.length > 0) {
     blocks.push(
-      `[Knowledge Base Index (${overflowEntries.length + unpinned.length} searchable docs — call takt_memory_read or takt_memory_search when relevant):\n${indexLines.join('\n')}\n]`
+      `[Knowledge Base Index (${overflowEntries.length + unpinned.length} searchable docs - call takt_memory_read or takt_memory_search when relevant):\n${indexLines.join('\n')}\n]`
     );
   }
 

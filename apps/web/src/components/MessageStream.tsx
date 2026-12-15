@@ -252,7 +252,7 @@ export const MessageStream = memo(function MessageStream({
             </h2>
             <p className="mt-1.5 max-w-[440px] text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
               {isChief
-                ? 'Your primary assistant — can recruit new bots, install skills & plugins, and coordinate your whole team.'
+                ? 'Your primary assistant - can recruit new bots, install skills & plugins, and coordinate your whole team.'
                 : defaultBot?.tagline || 'Send any message to start the conversation.'}
             </p>
 

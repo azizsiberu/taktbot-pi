@@ -14,7 +14,7 @@ function getInitial(name?: string, id?: string): string {
 }
 
 /**
- * Takt Bot Avatars — Circular tinted badges with authentic Takt / Material 3 geometric marks.
+ * Takt Bot Avatars - Circular tinted badges with authentic Takt / Material 3 geometric marks.
  * Adapts cleanly to both Dark and Light themes while preserving custom bot colors and monograms.
  */
 export function BotAvatar({

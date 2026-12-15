@@ -408,18 +408,18 @@ export class MessageDispatcher {
     const identityLine = identityParts.join(' ');
 
     const replyFirstHabit =
-      '[Takt Habit — Natural Reply-First: Understand the user\'s request first. For tasks needing tools or background work, start your turn with a natural 1–2 sentence reply in the user\'s language outlining what you are about to check/do (your plan), and IMMEDIATELY call the tools right after in the SAME turn (use `takt_start_job` for heavy commands and `takt_delegate_task` to run specialist work in the background while chat stays responsive). NEVER end your turn after only stating your plan without calling the tools. For casual chat or simple questions, reply directly without tools.]';
+      '[Takt Habit - Natural Reply-First: Understand the user\'s request first. For tasks needing tools or background work, start your turn with a natural 1-2 sentence reply in the user\'s language outlining what you are about to check/do (your plan), and IMMEDIATELY call the tools right after in the SAME turn (use `takt_start_job` for heavy commands and `takt_delegate_task` to run specialist work in the background while chat stays responsive). NEVER end your turn after only stating your plan without calling the tools. For casual chat or simple questions, reply directly without tools.]';
 
     const secretVaultHabit =
-      '[Takt Habit — Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` — read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
+      '[Takt Habit - Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` - read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
 
     const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Continue the existing thread for the same project: pass the same project name, or threadId from takt_list_bot_threads. Pass newThread:true only when the user wants a separate project. The result is reported back to this chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status, takt_steer_task to revise active tasks without starting over, and takt_cancel_task to stop them.]';
 
     const backgroundJobHabit =
-      '[Takt Habit — Background Jobs & Concurrent Chat: For heavy/long shell commands (ffmpeg, Remotion/video render, Whisper, large builds, >1-2 min scripts), run them via `takt_start_job(label, command)` instead of blocking the turn so they never hit print timeout. Reply briefly that it is running in the background; Takt will automatically wake you ONCE when it finishes or fails so you can deliver the final report. If the user sends a follow-up message while a background job or delegated task is active: (1) if it is a different topic, answer directly without disturbing active work; (2) if it is a revision/addition, use `takt_steer_task`, `takt_update_job_followup`, or cancel+restart the job if input params changed; (3) if the user asks to stop/cancel, call `takt_cancel_job` or `takt_cancel_task` and confirm.]';
+      '[Takt Habit - Background Jobs & Concurrent Chat: For heavy/long shell commands (ffmpeg, Remotion/video render, Whisper, large builds, >1-2 min scripts), run them via `takt_start_job(label, command)` instead of blocking the turn so they never hit print timeout. Reply briefly that it is running in the background; Takt will automatically wake you ONCE when it finishes or fails so you can deliver the final report. If the user sends a follow-up message while a background job or delegated task is active: (1) if it is a different topic, answer directly without disturbing active work; (2) if it is a revision/addition, use `takt_steer_task`, `takt_update_job_followup`, or cancel+restart the job if input params changed; (3) if the user asks to stop/cancel, call `takt_cancel_job` or `takt_cancel_task` and confirm.]';
 
     const memoryHabit =
-      '[Takt Habit — Shared Memory & Knowledge Base: Use `takt_memory_read` or `takt_memory_search` to inspect Knowledge Base docs before re-researching project specs or conventions. When the user states lasting preferences, standing rules, or key project decisions, save/update them via `takt_memory_save` (reuse `slug` to update in place; set `pinned: true` only for concise standing facts, keep long docs unpinned; default to `bot` scope in personal DMs and `room` scope in group rooms, using `global` when shared workspace-wide). Never store API keys or secrets in memory.]';
+      '[Takt Habit - Shared Memory & Knowledge Base: Use `takt_memory_read` or `takt_memory_search` to inspect Knowledge Base docs before re-researching project specs or conventions. When the user states lasting preferences, standing rules, or key project decisions, save/update them via `takt_memory_save` (reuse `slug` to update in place; set `pinned: true` only for concise standing facts, keep long docs unpinned; default to `bot` scope in personal DMs and `room` scope in group rooms, using `global` when shared workspace-wide). Never store API keys or secrets in memory.]';
 
     const memoryContextBlock = buildMemoryPromptContext(this.db, {
       roomId: opts.room.id,
@@ -453,7 +453,7 @@ export class MessageDispatcher {
       }
 
       if (items.length === 0) return '';
-      return `[Active Background Work in this room — do NOT cancel unless the user asks to stop/revise it:\n${items.join('\n')}\n]`;
+      return `[Active Background Work in this room - do NOT cancel unless the user asks to stop/revise it:\n${items.join('\n')}\n]`;
     })();
 
     const workspaceToolsLine = (() => {
@@ -486,7 +486,7 @@ export class MessageDispatcher {
             `- ${item.name} (${item.kind}, ${item.mimeType}, ${Math.max(1, Math.round(item.sizeBytes / 1024))} KB) -> \`${item.workspaceRelPath}\``
         )
         .join('\n');
-      return `[User Attachments staged in your workspace — inspect images, PDFs, audio/video, or code files directly with view_file/read tools:\n${list}\n]`;
+      return `[User Attachments staged in your workspace - inspect images, PDFs, audio/video, or code files directly with view_file/read tools:\n${list}\n]`;
     })();
 
     const replyContextLine = (() => {
@@ -1042,7 +1042,7 @@ export class MessageDispatcher {
         }
 
         // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room.
-        // Use the model text only — steering notes quote the user and must not trigger a handoff.
+        // Use the model text only - steering notes quote the user and must not trigger a handoff.
         const relayText = live.producedTexts.join('\n\n');
         const explicitlyHandedOff = this.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.sourceRunId, runId)).get();
         if (!opts.suppressAutoRelay && !explicitlyHandedOff && result.status === 'done' && relayText.trim().length > 0) {
@@ -1532,7 +1532,7 @@ export class MessageDispatcher {
         : '';
 
     const promptText = [
-      `[Background Job Finished — Auto-Report Required]`,
+      `[Background Job Finished - Auto-Report Required]`,
       `Job ID: ${job.id}`,
       `Label: ${job.label}`,
       `Status: ${job.status} (exit code: ${job.exitCode ?? 'unknown'}${durationSec !== null ? `, duration: ${durationSec}s` : ''})`,

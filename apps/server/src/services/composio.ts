@@ -765,7 +765,7 @@ export async function createComposioConnectLink(opts: {
     const redirectUrl = await requestLink(sessionId);
     return { redirectUrl, toolkit: slug };
   } catch {
-    // Session might have expired — refresh session once and retry
+    // Session might have expired - refresh session once and retry
     const recreated = await createComposioSession(apiKey, userId);
     const headersBox = encryptText(JSON.stringify(recreated.mcpHeaders), opts.sessionSecret);
     const sessionIdBox = encryptText(recreated.sessionId, opts.sessionSecret);

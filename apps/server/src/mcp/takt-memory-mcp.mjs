@@ -91,7 +91,7 @@ const TOOLS = [
   {
     name: 'takt_memory_save',
     description:
-      'Create or update (by slug + scope) a Memory fact or Knowledge Base Markdown document. Defaults to "bot" scope in personal DMs and "room" scope in group rooms unless scope is specified. Never store API keys or passwords here — use takt_request_secret instead.',
+      'Create or update (by slug + scope) a Memory fact or Knowledge Base Markdown document. Defaults to "bot" scope in personal DMs and "room" scope in group rooms unless scope is specified. Never store API keys or passwords here - use takt_request_secret instead.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -115,7 +115,7 @@ const TOOLS = [
           type: 'string',
           enum: ['global', 'room', 'bot'],
           description:
-            '"bot" (your private cross-thread specialist memory), "room" (shared in this room/project), or "global" (shared across all bots — use when user asks to share workspace-wide or as @chief)',
+            '"bot" (your private cross-thread specialist memory), "room" (shared in this room/project), or "global" (shared across all bots - use when user asks to share workspace-wide or as @chief)',
         },
         tags: {
           type: 'array',

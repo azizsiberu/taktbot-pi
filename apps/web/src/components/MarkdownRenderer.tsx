@@ -609,7 +609,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       content.replace(
         /<plugin-card\s+[^>]*catalog-id=["']([^"']+)["'][^>]*>\s*<\/plugin-card>/gi,
         (_m, id: string) =>
-          `\n> 🔌 **Plugin \`${id}\`** — open **Extensions Studio** in the sidebar to install or connect your account.\n`
+          `\n> 🔌 **Plugin \`${id}\`** - open **Extensions Studio** in the sidebar to install or connect your account.\n`
       ),
     [content]
   );

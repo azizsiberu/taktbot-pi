@@ -375,7 +375,7 @@ function InspectorBody({
                     Pinned Memory
                   </span>
                   <span className="font-semibold text-[var(--accent-primary)]">
-                    {memoryCtx ? `${memoryCtx.usedChars} / ${memoryCtx.budgetChars} ch` : '—'}
+                    {memoryCtx ? `${memoryCtx.usedChars} / ${memoryCtx.budgetChars} ch` : '-'}
                   </span>
                 </div>
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-active)]">

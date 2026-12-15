@@ -764,7 +764,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                       <option value="">Choose an option</option>
                       {prompt.details.options?.map((option) => (
                         <option key={option.id} value={option.id}>
-                          {option.label}{option.description ? ` — ${option.description}` : ''}
+                          {option.label}{option.description ? ` - ${option.description}` : ''}
                         </option>
                       ))}
                     </select>

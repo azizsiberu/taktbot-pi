@@ -177,7 +177,7 @@ All endpoints require the owner session cookie or configured Bearer token unless
 | `/api/composio/status`, `/api/composio/catalog`, `/api/composio/connect` | `GET`, `POST`, `DELETE` | Composio connection, catalog browsing, and API key rotation |
 | `/api/composio/toolkits/:slug/link`, `/api/composio/accounts/:id` | `POST`, `DELETE` | Connect/disconnect Composio toolkits |
 | `/api/composio/toolkits/:slug/access/:botId` | `PUT`, `DELETE` | Grant or revoke a tool for one bot |
-| `/api/backups` | — | Backups are handled by the local CLI (`npm run backup` / `npm run restore`) |
+| `/api/backups` | - | Backups are handled by the local CLI (`npm run backup` / `npm run restore`) |
 
 ## Configuration (`.env`)
 

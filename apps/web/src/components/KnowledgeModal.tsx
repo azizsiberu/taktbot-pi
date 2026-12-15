@@ -362,7 +362,7 @@ export function KnowledgeModal({
       setTitle(h1 ? h1[1].trim() : baseTitle);
       setSlug('');
       setContentMd(text.trim());
-      setNotice(`Loaded "${file.name}" into editor — review scope and click Save.`);
+      setNotice(`Loaded "${file.name}" into editor - review scope and click Save.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to read file');
     }

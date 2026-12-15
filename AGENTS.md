@@ -1,10 +1,10 @@
-# Takt — Agent & Contributor Guidelines
+# Takt - Agent & Contributor Guidelines
 
 These rules apply to **all AI coding agents** (Antigravity, `agy`, Cursor, Claude Code, Codex, Copilot) working in this repository.
 
 ## 1. Strict English-Only Application UI & Codebase Copy
 
-- **All application UI text MUST be written in English** — even when the user/developer chats with you in Indonesian or another language.
+- **All application UI text MUST be written in English** - even when the user/developer chats with you in Indonesian or another language.
   - This includes all React components (`apps/web/src/`), buttons, modal titles, form labels, placeholders, tooltips, empty states, live tool/activity status labels (`live-activity.ts`, `LiveActivityIndicator.tsx`), toast/banner notifications, and default API error messages (`apps/server/src/`).
   - Documentation (`README.md`), code comments, identifiers, and test descriptions must also be in **English**.
 - **Chat responses vs. UI copy**: Reply to the developer in the language they use in chat (e.g., Indonesian), while keeping 100% of the source code and UI strings in English. Likewise, Takt bots converse naturally in whatever language the end-user speaks in chat, while the surrounding Takt UI stays strictly in English.
@@ -20,14 +20,14 @@ These rules apply to **all AI coding agents** (Antigravity, `agy`, Cursor, Claud
 ## 3. Core Runtime & Privacy Invariants
 
 - **Natural Reply-First (No Fake Template Bubbles)**:
-  - Never inject hardcoded `"On it — ..."` template bubbles before a bot's turn.
-  - Bots open with a genuine, concise 1–2 sentence plan in the user's language and **immediately invoke required tools in the same turn** (`dispatcher.ts` includes a 1-shot continuation safety net via `isDeferredActionPromise()` if a model stops prematurely before calling tools).
+  - Never inject hardcoded `"On it - ..."` template bubbles before a bot's turn.
+  - Bots open with a genuine, concise 1-2 sentence plan in the user's language and **immediately invoke required tools in the same turn** (`dispatcher.ts` includes a 1-shot continuation safety net via `isDeferredActionPromise()` if a model stops prematurely before calling tools).
 - **Personal Chat Isolation**:
-  - Personal/direct bot rooms (`type === 'direct'`) belong strictly to their single bot (`room-policy.ts`, `PersonalRoomIsolationError`). Cross-bot handoffs into specialist personal threads must go through `takt_delegate_task` (`tasks` table), which sends only the explicit brief (and optional validated `knowledgeRefs`) — never unrelated private chat history.
+  - Personal/direct bot rooms (`type === 'direct'`) belong strictly to their single bot (`room-policy.ts`, `PersonalRoomIsolationError`). Cross-bot handoffs into specialist personal threads must go through `takt_delegate_task` (`tasks` table), which sends only the explicit brief (and optional validated `knowledgeRefs`) - never unrelated private chat history.
 - **Shared Memory & Secret Safety**:
   - `memory_entries` + `memory_entries_fts` (`FTS5`) enforce 3-tier scoping (`global`, `room`, `bot`). Group rooms share `room` memory with child threads; personal DMs isolate `room` memory per thread.
   - Auto-injected pinned prompt context is capped at `MEMORY_PROMPT_BUDGET_CHARS` (`3,000` chars).
-  - Never allow raw API keys, tokens, or Secret Vault values to be persisted in Memory (`assertNoSecretLeak`) or echoed in chat — always route credentials through `takt-vault` (`takt_request_secret`).
+  - Never allow raw API keys, tokens, or Secret Vault values to be persisted in Memory (`assertNoSecretLeak`) or echoed in chat - always route credentials through `takt-vault` (`takt_request_secret`).
 
 ## 4. Development, Build & Verification Commands
 
