@@ -1,4 +1,4 @@
-# Multi-stage production Dockerfile for Takt + built-in Antigravity CLI (agy)
+# Multi-stage production Dockerfile for Takt + built-in Pi Agent runtime (Node 24)
 FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
@@ -23,7 +23,7 @@ COPY apps ./apps
 
 RUN npm run build
 
-# Production runtime image (non-root with agy CLI pre-installed)
+# Production runtime image (non-root with Pi Agent built in)
 FROM node:24-bookworm-slim AS runtime
 
 ARG INSTALL_CHROMIUM=true
@@ -32,7 +32,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     git \
-    openssh-client \
   && if [ "$INSTALL_CHROMIUM" = "true" ]; then \
       apt-get install -y --no-install-recommends \
         chromium \
@@ -42,9 +41,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fi \
   && rm -rf /var/lib/apt/lists/*
 
-# Dedicated non-root user for bot workspaces & agy runs
+# Dedicated non-root user for bot workspaces & Pi runs
 RUN useradd -m -s /bin/bash -u 1001 takt \
-  && mkdir -p /srv/takt/data /srv/takt/bots /home/takt/.gemini /home/takt/.local/bin \
+  && mkdir -p /srv/takt/data /srv/takt/bots \
   && chown -R takt:takt /srv/takt /home/takt
 
 WORKDIR /app
@@ -59,11 +58,6 @@ COPY --from=builder --chown=takt:takt /app/apps/web/dist ./apps/web/dist
 
 USER takt
 
-# Install official Antigravity CLI (agy) directly inside the container
-RUN curl -fsSL https://antigravity.google/cli/install.sh | bash \
-  && /home/takt/.local/bin/agy --version
-
-ENV PATH="/home/takt/.local/bin:${PATH}"
 ENV HOME=/home/takt
 ENV NODE_ENV=production
 ENV PORT=3001
@@ -71,8 +65,6 @@ ENV HOST=0.0.0.0
 ENV TAKT_DATA_DIR=/srv/takt/data
 ENV TAKT_BOTS_DIR=/srv/takt/bots
 ENV TAKT_WEB_DIST=/app/apps/web/dist
-ENV TAKT_AGY_MODE=cli
-ENV TAKT_AGY_BIN=/home/takt/.local/bin/agy
 ENV TAKT_PRINT_TIMEOUT=900s
 ENV CHROME_PATH=/usr/bin/chromium
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium

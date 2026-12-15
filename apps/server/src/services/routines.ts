@@ -13,7 +13,6 @@ import { bots, messages, rooms, routines } from '../db/schema.js';
 import type { AgentRunner } from '../runner/runner.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from './dispatcher.js';
-import { buildPluginAuthRuntimeHint } from './plugin-connections.js';
 import { ensureRoomRead } from './room-reads.js';
 import { botMayReplyInRoom, personalRoomBotId } from './room-policy.js';
 import { resolveSecretsForBot } from './secrets.js';
@@ -452,9 +451,6 @@ export class RoutineScheduler {
     const startedIso = startedAt.toISOString();
 
     try {
-      const pluginRuntimeEnv = this.runner.getPluginRuntimeEnv
-        ? await this.runner.getPluginRuntimeEnv(this.db).catch(() => ({} as Record<string, string>))
-        : {};
       const secretEnv = this.sessionSecret
         ? resolveSecretsForBot(this.db, this.sessionSecret, bot.id)
         : {};
@@ -474,8 +470,7 @@ export class RoutineScheduler {
           ? `\n[Incoming Webhook Payload:\n${JSON.stringify(webhookPayload, null, 2).slice(0, 4000)}\n]`
           : '';
 
-      const pluginAuthHint = buildPluginAuthRuntimeHint(pluginRuntimeEnv);
-      const fullPrompt = [guardrail, pluginAuthHint, payloadBlock, routine.prompt]
+      const fullPrompt = [guardrail, payloadBlock, routine.prompt]
         .filter((part): part is string => Boolean(part && part.trim()))
         .join('\n\n');
       const runId = `run_rtn_${crypto.randomUUID().slice(0, 8)}`;
@@ -498,7 +493,6 @@ export class RoutineScheduler {
           printTimeout: this.printTimeout,
           extraEnv: {
             ...secretEnv,
-            ...pluginRuntimeEnv,
             TAKT_BOT_ID: bot.id,
             TAKT_ROOM_ID: targetRoomId,
             TAKT_ROUTINE_ID: routine.id,

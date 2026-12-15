@@ -189,17 +189,9 @@ export function createAuthMiddleware(
         pathname === '/api/branding/icon-192.png' ||
         pathname === '/api/branding/icon-512.png') &&
         c.req.method === 'GET') ||
-      ((pathname === '/api/plugins/oauth/callback' || pathname === '/api/pi/oauth/callback') && c.req.method === 'GET')
+      (pathname === '/api/pi/oauth/callback' && c.req.method === 'GET')
     ) {
       return next();
-    }
-
-    // Allow live connection test during first-run onboarding before an Owner exists
-    if (pathname === '/api/connection/test' && c.req.method === 'POST') {
-      const hasEnvSecret = Boolean(config.authPassword.trim() || config.authToken.trim());
-      if (getOwnerCount(db) === 0 && !hasEnvSecret) {
-        return next();
-      }
     }
 
     const { authenticated } = resolveAuthenticatedUser(c, db, config, sessionSecret);

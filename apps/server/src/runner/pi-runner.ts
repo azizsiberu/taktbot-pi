@@ -3,7 +3,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ActiveRunInfo, MessageSegment, TaktSseEvent, TokenUsage, ToolTraceItem } from '@takt/shared';
-import { createAgentSession, ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+} from '@earendil-works/pi-coding-agent';
 import type { Credential, CredentialStore } from '@earendil-works/pi-ai';
 import type { TaktDb } from '../db/index.js';
 import { appMeta } from '../db/schema.js';
@@ -13,6 +19,7 @@ import { connectPiInternalTools } from './pi-internal-tools.js';
 import { connectPiComposioTools, type PiComposioToolBridge } from './pi-composio-tools.js';
 import { preparePiAttachments } from './pi-attachments.js';
 import { PiModelDiscoveryCache } from './pi-model-cache.js';
+import { createPiBuiltinTools, createPiPermissionExtension } from './pi-builtin-tools.js';
 
 interface PiRunnerOptions {
   agentDir: string;
@@ -21,6 +28,8 @@ interface PiRunnerOptions {
   sessionSecret: string;
   apiUrl?: string;
   internalToken?: string;
+  /** Test seam for deterministic provider/session integration tests. */
+  runtimeFactory?: () => Promise<ModelRuntime>;
 }
 
 interface StoredPiCredentials {
@@ -153,6 +162,116 @@ export function piSessionFilePath(sessionDir: string, roomId: string, botId: str
   return path.join(sessionDir, `${key}.jsonl`);
 }
 
+export interface PiSessionRecoveryResult {
+  status: 'ok' | 'missing' | 'repaired' | 'quarantined';
+  backupPath?: string;
+}
+
+function backupPiSessionFile(sessionFile: string): string {
+  const backupPath = `${sessionFile}.corrupt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  fs.renameSync(sessionFile, backupPath);
+  return backupPath;
+}
+
+/**
+ * Validates a Pi session file before opening it. Corrupt headers are quarantined
+ * and corrupt lines are removed from a backed-up copy so a damaged session never
+ * crashes a bot run or leaks corrupted entries into the resumed transcript.
+ */
+export function preparePiSessionFile(sessionFile: string): PiSessionRecoveryResult {
+  if (!fs.existsSync(sessionFile)) return { status: 'missing' };
+  let content: string;
+  try {
+    content = fs.readFileSync(sessionFile, 'utf8');
+  } catch {
+    const backupPath = backupPiSessionFile(sessionFile);
+    return { status: 'quarantined', backupPath };
+  }
+  const lines = content.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length === 0) {
+    fs.rmSync(sessionFile, { force: true });
+    return { status: 'missing' };
+  }
+  let malformed = false;
+  const parsed: Array<Record<string, unknown>> = [];
+  for (const line of lines) {
+    try {
+      const value: unknown = JSON.parse(line);
+      if (!value || typeof value !== 'object' || Array.isArray(value) || typeof (value as { type?: unknown }).type !== 'string') {
+        malformed = true;
+        continue;
+      }
+      parsed.push(value as Record<string, unknown>);
+    } catch {
+      malformed = true;
+    }
+  }
+  const header = parsed[0];
+  const hasValidHeader = Boolean(header && header.type === 'session' && typeof header.id === 'string');
+  if (!hasValidHeader) {
+    let backupPath = `${sessionFile}.corrupt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    try {
+      backupPath = backupPiSessionFile(sessionFile);
+    } catch {
+      fs.rmSync(sessionFile, { force: true });
+    }
+    return { status: 'quarantined', backupPath };
+  }
+  if (!malformed && parsed.length === lines.length) {
+    return { status: 'ok' };
+  }
+  const backupPath = `${sessionFile}.corrupt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  fs.copyFileSync(sessionFile, backupPath);
+  fs.writeFileSync(sessionFile, `${parsed.map((entry) => JSON.stringify(entry)).join('\n')}\n`, 'utf8');
+  return { status: 'repaired', backupPath };
+}
+
+export function getRecordedPiSessionModel(
+  manager: Pick<SessionManager, 'getBranch'>
+): PiModelSelection | null {
+  let recorded: PiModelSelection | null = null;
+  for (const entry of manager.getBranch()) {
+    const value = entry as unknown as Record<string, unknown>;
+    if (value.type === 'model_change' && typeof value.provider === 'string' && typeof value.modelId === 'string') {
+      recorded = { providerId: value.provider, modelId: value.modelId };
+    } else if (value.type === 'message') {
+      const message = value.message as Record<string, unknown> | undefined;
+      if (message?.role === 'assistant' && typeof message.provider === 'string' && typeof message.model === 'string') {
+        recorded = { providerId: message.provider, modelId: message.model };
+      }
+    }
+  }
+  return recorded;
+}
+
+/**
+ * Records a model change on an existing Pi session branch so model switches
+ * mid-thread stay explicit and safe to resume.
+ */
+export function recordPiModelChangeIfNeeded(
+  manager: Pick<SessionManager, 'getBranch' | 'appendModelChange'>,
+  selection: PiModelSelection
+): boolean {
+  const branch = manager.getBranch();
+  if (branch.length === 0) return false;
+  const recorded = getRecordedPiSessionModel(manager);
+  if (recorded && recorded.providerId === selection.providerId && recorded.modelId === selection.modelId) {
+    return false;
+  }
+  manager.appendModelChange(selection.providerId, selection.modelId);
+  return true;
+}
+
+export function redactPiSecrets(input: string): string {
+  return input
+    .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED]')
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[REDACTED]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{20,}\b/g, '[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}\b/gi, 'Bearer [REDACTED]')
+    .replace(/\b(xox[baprs]-[A-Za-z0-9-]{10,})\b/g, '[REDACTED]')
+    .replace(/([?&](?:api_key|key|token|access_token)=)[^&\s]+/gi, '$1[REDACTED]');
+}
+
 export function mapPiUsage(message: unknown): TokenUsage | null {
   if (!message || typeof message !== 'object') return null;
   const usage = (message as { usage?: Record<string, unknown> }).usage;
@@ -240,6 +359,7 @@ export class PiRunner implements AgentRunner {
   private readonly internalToken: string;
   private readonly activeRuns = new Map<string, ActivePiRun>();
   private readonly modelCache = new PiModelDiscoveryCache();
+  private readonly runtimeFactory?: () => Promise<ModelRuntime>;
 
   async listProviders(): Promise<Array<{ id: string; name: string; authMethods: Array<{ type: 'api_key' | 'oauth'; label: string; subscription: boolean }>; connected: boolean }>> {
     const runtime = await this.createRuntime();
@@ -320,9 +440,11 @@ export class PiRunner implements AgentRunner {
   }
 
   private createRuntime(): Promise<ModelRuntime> {
+    if (this.runtimeFactory) return this.runtimeFactory();
     return ModelRuntime.create({
       credentials: new EncryptedPiCredentialStore(this.db, this.sessionSecret),
       authPath: path.join(this.agentDir, 'auth.json'),
+      modelsPath: null,
       allowModelNetwork: false,
     });
   }
@@ -334,12 +456,27 @@ export class PiRunner implements AgentRunner {
     this.sessionSecret = options.sessionSecret;
     this.apiUrl = options.apiUrl ?? 'http://127.0.0.1:3001';
     this.internalToken = options.internalToken ?? '';
+    this.runtimeFactory = options.runtimeFactory;
     fs.mkdirSync(this.agentDir, { recursive: true, mode: 0o700 });
     fs.mkdirSync(this.sessionDir, { recursive: true, mode: 0o700 });
   }
 
-  getRuntimeStatus(): { available: boolean; version: string | null } {
-    return { available: true, version: null };
+  async getRuntimeStatus(): Promise<{ available: boolean; version: string | null; providers: Array<{ id: string; name: string; connected: boolean }> }> {
+    try {
+      const runtime = await this.createRuntime();
+      try {
+        const providers = runtime.getProviders().map((provider) => ({
+          id: provider.id,
+          name: provider.name,
+          connected: runtime.getProviderAuthStatus(provider.id).configured,
+        }));
+        return { available: true, version: null, providers };
+      } finally {
+        await runtime.settleCredentialWrites();
+      }
+    } catch {
+      return { available: false, version: null, providers: [] };
+    }
   }
 
   listActiveRuns(): ActiveRunInfo[] {
@@ -364,86 +501,11 @@ export class PiRunner implements AgentRunner {
   }
 
   async run(params: RunExecutionParams): Promise<RunExecutionResult> {
-    const selection = params.bot.providerId && params.bot.modelId
-      ? { providerId: params.bot.providerId, modelId: params.bot.modelId }
-      : null;
-    if (!selection) {
-      return this.failure(params, 'Select a connected provider and model for this bot.');
-    }
-
-    let runtime: ModelRuntime;
-    try {
-      runtime = await ModelRuntime.create({
-        credentials: new EncryptedPiCredentialStore(this.db, this.sessionSecret),
-        authPath: path.join(this.agentDir, 'auth.json'),
-        allowModelNetwork: false,
-      });
-    } catch (error) {
-      return this.failure(params, error instanceof Error ? error.message : 'Pi model runtime could not be initialized.');
-    }
-    const model = runtime.getModel(selection.providerId, selection.modelId);
-    if (!model) {
-      return this.failure(params, `The selected model "${selection.providerId}/${selection.modelId}" is not available.`);
-    }
-    if (!runtime.getProviderAuthStatus(selection.providerId).configured) {
-      return this.failure(params, `Connect ${selection.providerId} in Takt before using this bot model.`);
-    }
-    const auth = await runtime.getAuth(selection.providerId);
-    if (!auth) {
-      return this.failure(params, `Connect ${selection.providerId} in Takt before using this bot model.`);
-    }
-
-    const sessionFile = piSessionFilePath(
-      this.sessionDir,
-      params.roomId,
-      params.bot.id,
-      params.sessionMode === 'fresh' ? params.runId : undefined
-    );
-    const manager = SessionManager.open(sessionFile, this.sessionDir, params.bot.cwd);
-
-    let toolBridge;
-    let composioToolBridge: PiComposioToolBridge | null = null;
-    try {
-      toolBridge = await connectPiInternalTools({
-        botId: params.bot.id,
-        roomId: params.roomId,
-        runId: params.runId,
-        cwd: params.bot.cwd,
-        apiUrl: this.apiUrl,
-        internalToken: this.internalToken,
-        extraEnv: params.extraEnv,
-      });
-    } catch (error) {
-      return this.failure(params, error instanceof Error ? `Takt tools could not be initialized: ${error.message}` : 'Takt tools could not be initialized.');
-    }
-
-    try {
-      composioToolBridge = await connectPiComposioTools({
-        db: this.db,
-        sessionSecret: this.sessionSecret,
-        botId: params.bot.id,
-      });
-    } catch {
-      // External integrations are optional; internal Takt tools remain available during outages.
-    }
-
-    let session;
-    try {
-      ({ session } = await createAgentSession({
-        cwd: params.bot.cwd,
-        agentDir: this.agentDir,
-        modelRuntime: runtime,
-        model,
-        sessionManager: manager,
-        customTools: [...toolBridge.tools, ...(composioToolBridge?.tools ?? [])],
-        noTools: 'builtin',
-      }));
-    } catch (error) {
-      await Promise.allSettled([toolBridge.close(), composioToolBridge?.close() ?? Promise.resolve()]);
-      return this.failure(params, error instanceof Error ? error.message : 'Pi could not start a session.');
-    }
-
-
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    let abortSession: (() => Promise<void>) | null = null;
+    let resolveSettled!: () => void;
+    const settled = new Promise<void>((resolve) => { resolveSettled = resolve; });
     const runInfo: ActiveRunInfo = {
       runId: params.runId,
       roomId: params.roomId,
@@ -453,114 +515,258 @@ export class PiRunner implements AgentRunner {
       status: 'running',
       startedAt: new Date().toISOString(),
     };
-    let resolveSettled!: () => void;
-    const settled = new Promise<void>((resolve) => { resolveSettled = resolve; });
-    const active: ActivePiRun = { info: runInfo, abort: () => session.abort(), settled, canceled: false };
+    const active: ActivePiRun = {
+      info: runInfo,
+      abort: async () => {
+        controller.abort();
+        if (abortSession) await abortSession().catch(() => {});
+      },
+      settled,
+      canceled: false,
+    };
     this.activeRuns.set(params.runId, active);
 
-    let contentMd = '';
-    let thoughts: string | null = null;
-    let traces: ToolTraceItem[] = [];
-    const segments: MessageSegment[] = [];
-    let usage: TokenUsage | null = null;
-    let eventIndex = 0;
-    const startedAt = Date.now();
-
-    const emit = (event: TaktSseEvent) => params.onEvent(event);
-    const unsubscribe = session.subscribe((event) => {
-      const raw = event as unknown as Record<string, unknown>;
-      if (raw.type === 'message_update') {
-        const assistantEvent = raw.assistantMessageEvent && typeof raw.assistantMessageEvent === 'object'
-          ? raw.assistantMessageEvent as Record<string, unknown>
-          : raw;
-        const delta = assistantEvent.type === 'text_delta' ? eventText(assistantEvent) : '';
-        if (delta) {
-          contentMd += delta;
-          const last = segments[segments.length - 1];
-          if (last?.kind === 'text' && last.stepIndex === eventIndex) {
-            last.contentMd += delta;
-          } else {
-            segments.push({ id: `text_${eventIndex}`, kind: 'text', stepIndex: eventIndex, contentMd: delta });
-          }
-          emit({ type: 'message.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, stepIndex: eventIndex, delta, timestamp: new Date().toISOString() });
-        }
-      }
-      const tool = mapPiToolEvent(raw);
-      if (tool) {
-        const toolCallId = typeof (raw as { toolCallId?: unknown }).toolCallId === 'string'
-          ? (raw as { toolCallId: string }).toolCallId
-          : typeof (raw as { id?: unknown }).id === 'string'
-            ? (raw as { id: string }).id
-            : `${eventIndex + 1}`;
-        const traceId = `${params.runId}:${toolCallId}`;
-        const existingIndex = traces.findIndex((item) => item.id === traceId);
-        if (existingIndex < 0) eventIndex += 1;
-        const trace: ToolTraceItem = {
-          id: traceId,
-          stepIndex: eventIndex,
-          toolName: tool.name,
-          state: tool.state,
-          parameters: tool.parameters ?? {},
-          output: tool.output,
-          error: tool.error,
-          durationSeconds: tool.durationSeconds,
-          startedAt: new Date().toISOString(),
-        };
-        if (existingIndex >= 0) traces[existingIndex] = { ...traces[existingIndex], ...trace, startedAt: traces[existingIndex].startedAt, finishedAt: tool.state === 'running' ? undefined : new Date().toISOString() };
-        else traces.push(trace);
-        if (!segments.some((segment) => segment.id === `tool_${trace.id}`)) {
-          segments.push({ id: `tool_${trace.id}`, kind: 'tool', traceId: trace.id });
-        }
-        emit({ type: tool.state === 'running' ? 'tool.start' : 'tool.end', runId: params.runId, roomId: params.roomId, messageId: params.messageId, trace, timestamp: new Date().toISOString() });
-      }
-      if (raw.type === 'message_update') {
-        const assistantEvent = raw.assistantMessageEvent && typeof raw.assistantMessageEvent === 'object'
-          ? raw.assistantMessageEvent as Record<string, unknown>
-          : raw;
-        if (assistantEvent.type === 'thinking_delta') {
-          const delta = eventText(assistantEvent);
-          thoughts = `${thoughts ?? ''}${delta}`;
-          if (delta) emit({ type: 'thought.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, delta, timestamp: new Date().toISOString() });
-        }
-      }
-      if (raw.type === 'message_end') {
-        usage = mapPiUsage(raw.message) ?? usage;
-      }
-    });
+    let runtime: ModelRuntime | null = null;
+    let toolBridge: Awaited<ReturnType<typeof connectPiInternalTools>> | null = null;
+    let composioToolBridge: PiComposioToolBridge | null = null;
+    let session: Awaited<ReturnType<typeof createAgentSession>>['session'] | null = null;
+    let unsubscribe: (() => void) | null = null;
+    const sessionFile = piSessionFilePath(
+      this.sessionDir,
+      params.roomId,
+      params.bot.id,
+      params.sessionMode === 'fresh' ? params.runId : undefined
+    );
 
     try {
-      const preparedAttachments = preparePiAttachments(params.bot.cwd, params.attachments);
-      const prompt = preparedAttachments.promptContext
-        ? `${params.prompt}\n\n[Pi attachment context]\n${preparedAttachments.promptContext}`
-        : params.prompt;
-      await session.prompt(prompt, {
-        source: 'rpc',
-        ...(preparedAttachments.images.length ? { images: preparedAttachments.images } : {}),
+      const selection = params.bot.providerId && params.bot.modelId
+        ? { providerId: params.bot.providerId, modelId: params.bot.modelId }
+        : null;
+      if (!selection) {
+        return this.failure(params, 'Select a connected provider and model for this bot.');
+      }
+
+      try {
+        runtime = await this.createRuntime();
+      } catch (error) {
+        return this.failure(params, error instanceof Error ? error.message : 'Pi model runtime could not be initialized.');
+      }
+      const model = runtime.getModel(selection.providerId, selection.modelId);
+      if (!model) {
+        return this.failure(params, `The selected model "${selection.providerId}/${selection.modelId}" is not available.`);
+      }
+      if (!runtime.getProviderAuthStatus(selection.providerId).configured) {
+        return this.failure(params, `Connect ${selection.providerId} in Takt before using this bot model.`);
+      }
+      const auth = await runtime.getAuth(selection.providerId);
+      if (!auth) {
+        return this.failure(params, `Connect ${selection.providerId} in Takt before using this bot model.`);
+      }
+
+      const workspaceCwd = path.resolve(params.bot.cwd);
+      fs.mkdirSync(workspaceCwd, { recursive: true });
+      if (params.sessionMode === 'fresh') {
+        fs.rmSync(sessionFile, { force: true });
+      }
+      const recovery = preparePiSessionFile(sessionFile);
+      if (recovery.status === 'repaired' || recovery.status === 'quarantined') {
+        console.warn(`[takt][pi] Recovered a corrupt Pi session file for room ${params.roomId} (${recovery.status}).`);
+      }
+      const manager = SessionManager.open(sessionFile, this.sessionDir, workspaceCwd);
+
+      try {
+        toolBridge = await connectPiInternalTools({
+          botId: params.bot.id,
+          roomId: params.roomId,
+          runId: params.runId,
+          cwd: workspaceCwd,
+          apiUrl: this.apiUrl,
+          internalToken: this.internalToken,
+          extraEnv: params.extraEnv,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (controller.signal.aborted || active.canceled) {
+          return this.canceledResult(params, startedAt, null);
+        }
+        return this.failure(params, error instanceof Error ? `Takt tools could not be initialized: ${error.message}` : 'Takt tools could not be initialized.');
+      }
+
+      try {
+        composioToolBridge = await connectPiComposioTools({
+          db: this.db,
+          sessionSecret: this.sessionSecret,
+          botId: params.bot.id,
+          signal: controller.signal,
+        });
+      } catch {
+        // External integrations are optional; internal Takt tools remain available during outages.
+      }
+      if (controller.signal.aborted || active.canceled) {
+        return this.canceledResult(params, startedAt, null);
+      }
+
+      const builtinTools = createPiBuiltinTools({
+        cwd: workspaceCwd,
+        permissionMode: params.bot.permissionMode,
       });
-      if (!contentMd) {
-        const assistant = [...session.messages].reverse().find((message) => (message as { role?: string }).role === 'assistant') as { content?: unknown; usage?: unknown } | undefined;
-        if (assistant) contentMd = assistantText(assistant.content);
-        usage = mapPiUsage(assistant) ?? usage;
+      const customTools = [
+        ...builtinTools,
+        ...toolBridge.tools,
+        ...(composioToolBridge?.tools ?? []),
+      ];
+      const activeToolNames = [...new Set(customTools.map((tool) => tool.name))];
+      const settingsManager = SettingsManager.create(workspaceCwd, this.agentDir);
+      const resourceLoader = new DefaultResourceLoader({
+        cwd: workspaceCwd,
+        agentDir: this.agentDir,
+        settingsManager,
+        noExtensions: true,
+        extensionFactories: [
+          {
+            name: 'takt-workspace-policy',
+            hidden: true,
+            factory: createPiPermissionExtension({
+              cwd: workspaceCwd,
+              permissionMode: params.bot.permissionMode,
+            }),
+          },
+        ],
+      });
+      await resourceLoader.reload();
+
+      try {
+        ({ session } = await createAgentSession({
+          cwd: workspaceCwd,
+          agentDir: this.agentDir,
+          modelRuntime: runtime,
+          model,
+          settingsManager,
+          resourceLoader,
+          sessionManager: manager,
+          customTools,
+          tools: activeToolNames,
+        }));
+      } catch (error) {
+        return this.failure(params, error instanceof Error ? error.message : 'Pi could not start a session.');
       }
-      const elapsedSeconds = (Date.now() - startedAt) / 1000;
-      const status = active.canceled ? 'canceled' : 'done';
-      emit({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId: session.sessionId, contentMd, usage, durationSeconds: elapsedSeconds, status, timestamp: new Date().toISOString() });
-      return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status, errorMessage: null };
-    } catch (error) {
-      const elapsedSeconds = (Date.now() - startedAt) / 1000;
-      const status = active.canceled ? 'canceled' : 'error';
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      if (status === 'canceled') {
+      recordPiModelChangeIfNeeded(manager, selection);
+      abortSession = () => session ? session.abort() : Promise.resolve();
+
+      let contentMd = '';
+      let thoughts: string | null = null;
+      const traces: ToolTraceItem[] = [];
+      const segments: MessageSegment[] = [];
+      let usage: TokenUsage | null = null;
+      let eventIndex = 0;
+
+      const emit = (event: TaktSseEvent) => params.onEvent(event);
+      unsubscribe = session.subscribe((event) => {
+        const raw = event as unknown as Record<string, unknown>;
+        if (raw.type === 'message_update') {
+          const assistantEvent = raw.assistantMessageEvent && typeof raw.assistantMessageEvent === 'object'
+            ? raw.assistantMessageEvent as Record<string, unknown>
+            : raw;
+          const delta = assistantEvent.type === 'text_delta' ? eventText(assistantEvent) : '';
+          if (delta) {
+            contentMd += delta;
+            const last = segments[segments.length - 1];
+            if (last?.kind === 'text' && last.stepIndex === eventIndex) {
+              last.contentMd += delta;
+            } else {
+              segments.push({ id: `text_${eventIndex}`, kind: 'text', stepIndex: eventIndex, contentMd: delta });
+            }
+            emit({ type: 'message.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, stepIndex: eventIndex, delta, timestamp: new Date().toISOString() });
+          }
+        }
+        const tool = mapPiToolEvent(raw);
+        if (tool) {
+          const toolCallId = typeof (raw as { toolCallId?: unknown }).toolCallId === 'string'
+            ? (raw as { toolCallId: string }).toolCallId
+            : typeof (raw as { id?: unknown }).id === 'string'
+              ? (raw as { id: string }).id
+              : `${eventIndex + 1}`;
+          const traceId = `${params.runId}:${toolCallId}`;
+          const existingIndex = traces.findIndex((item) => item.id === traceId);
+          if (existingIndex < 0) eventIndex += 1;
+          const trace: ToolTraceItem = {
+            id: traceId,
+            stepIndex: eventIndex,
+            toolName: tool.name,
+            state: tool.state,
+            parameters: tool.parameters ?? {},
+            output: tool.output,
+            error: tool.error ? { ...tool.error, message: redactPiSecrets(tool.error.message) } : undefined,
+            durationSeconds: tool.durationSeconds,
+            startedAt: new Date().toISOString(),
+          };
+          if (existingIndex >= 0) traces[existingIndex] = { ...traces[existingIndex], ...trace, startedAt: traces[existingIndex].startedAt, finishedAt: tool.state === 'running' ? undefined : new Date().toISOString() };
+          else traces.push(trace);
+          if (!segments.some((segment) => segment.id === `tool_${trace.id}`)) {
+            segments.push({ id: `tool_${trace.id}`, kind: 'tool', traceId: trace.id });
+          }
+          emit({ type: tool.state === 'running' ? 'tool.start' : 'tool.end', runId: params.runId, roomId: params.roomId, messageId: params.messageId, trace, timestamp: new Date().toISOString() });
+        }
+        if (raw.type === 'message_update') {
+          const assistantEvent = raw.assistantMessageEvent && typeof raw.assistantMessageEvent === 'object'
+            ? raw.assistantMessageEvent as Record<string, unknown>
+            : raw;
+          if (assistantEvent.type === 'thinking_delta') {
+            const delta = eventText(assistantEvent);
+            thoughts = `${thoughts ?? ''}${delta}`;
+            if (delta) emit({ type: 'thought.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, delta, timestamp: new Date().toISOString() });
+          }
+        }
+        if (raw.type === 'message_end') {
+          usage = mapPiUsage(raw.message) ?? usage;
+        }
+      });
+
+      try {
+        if (controller.signal.aborted || active.canceled) {
+          return this.canceledResult(params, startedAt, session.sessionId);
+        }
+        const preparedAttachments = preparePiAttachments(workspaceCwd, params.attachments);
+        const prompt = preparedAttachments.promptContext
+          ? `${params.prompt}\n\n[Pi attachment context]\n${preparedAttachments.promptContext}`
+          : params.prompt;
+        await session.prompt(prompt, {
+          source: 'rpc',
+          ...(preparedAttachments.images.length ? { images: preparedAttachments.images } : {}),
+        });
+        if (!contentMd) {
+          const assistant = [...session.messages].reverse().find((message) => (message as { role?: string }).role === 'assistant') as { content?: unknown; usage?: unknown } | undefined;
+          if (assistant) contentMd = assistantText(assistant.content);
+          usage = mapPiUsage(assistant) ?? usage;
+        }
+        const elapsedSeconds = (Date.now() - startedAt) / 1000;
+        const status = active.canceled || controller.signal.aborted ? 'canceled' : 'done';
         emit({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId: session.sessionId, contentMd, usage, durationSeconds: elapsedSeconds, status, timestamp: new Date().toISOString() });
-      } else {
-        emit({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: errorMessage, timestamp: new Date().toISOString() });
+        return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status, errorMessage: null };
+      } catch (error) {
+        const elapsedSeconds = (Date.now() - startedAt) / 1000;
+        const status = active.canceled || controller.signal.aborted ? 'canceled' : 'error';
+        const errorMessage = redactPiSecrets(error instanceof Error ? error.message : String(error));
+        if (status === 'canceled') {
+          emit({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId: session.sessionId, contentMd, usage, durationSeconds: elapsedSeconds, status, timestamp: new Date().toISOString() });
+        } else {
+          emit({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: errorMessage, timestamp: new Date().toISOString() });
+        }
+        return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status, errorMessage };
       }
-      return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status, errorMessage };
     } finally {
       try {
-        unsubscribe();
-        session.dispose();
-        await Promise.allSettled([toolBridge.close(), composioToolBridge?.close() ?? Promise.resolve()]);
+        try {
+          unsubscribe?.();
+          session?.dispose();
+        } catch {
+          // Session cleanup is best-effort; MCP bridges are still closed below.
+        }
+        abortSession = null;
+        await Promise.allSettled([
+          toolBridge?.close() ?? Promise.resolve(),
+          composioToolBridge?.close() ?? Promise.resolve(),
+        ]);
         if (params.sessionMode === 'fresh') {
           try {
             fs.rmSync(sessionFile, { force: true });
@@ -568,7 +774,7 @@ export class PiRunner implements AgentRunner {
             // A fresh session is never reused; Takt messages remain the durable record.
           }
         }
-        await runtime.settleCredentialWrites();
+        await runtime?.settleCredentialWrites();
       } finally {
         this.activeRuns.delete(params.runId);
         resolveSettled();
@@ -576,8 +782,15 @@ export class PiRunner implements AgentRunner {
     }
   }
 
+  private canceledResult(params: RunExecutionParams, startedAt: number, conversationId: string | null): RunExecutionResult {
+    const elapsedSeconds = (Date.now() - startedAt) / 1000;
+    params.onEvent({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId, contentMd: '', usage: null, durationSeconds: elapsedSeconds, status: 'canceled', timestamp: new Date().toISOString() });
+    return { conversationId, contentMd: '', thoughts: null, traces: [], segments: [], usage: null, durationSeconds: elapsedSeconds, status: 'canceled', errorMessage: null };
+  }
+
   private failure(params: RunExecutionParams, errorMessage: string): RunExecutionResult {
-    params.onEvent({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: errorMessage, timestamp: new Date().toISOString() });
-    return { conversationId: null, contentMd: '', thoughts: null, traces: [], segments: [], usage: null, durationSeconds: null, status: 'error', errorMessage };
+    const safeMessage = redactPiSecrets(errorMessage);
+    params.onEvent({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: safeMessage, timestamp: new Date().toISOString() });
+    return { conversationId: null, contentMd: '', thoughts: null, traces: [], segments: [], usage: null, durationSeconds: null, status: 'error', errorMessage: safeMessage };
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "Takt — Multi-Bot Agent Workspace",
   "short_name": "Takt",
-  "description": "Self-hosted multi-bot agent workspace powered by Antigravity CLI (agy).",
+  "description": "Self-hosted multi-bot agent workspace powered by Pi Agent.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0A0A0A",

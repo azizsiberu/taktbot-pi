@@ -4,9 +4,7 @@ import { RefreshCw, ServerCrash } from 'lucide-react';
 import {
   DEFAULT_APP_NAME,
   type ActiveRunInfo,
-  type AgyModelOption,
   type PiModelOption,
-  type AgyPlugin,
   type AppBranding,
   type AuthUser,
   type BackgroundJob,
@@ -16,7 +14,6 @@ import {
   type CreateRoomInput,
   type HealthResponse,
   type Message,
-  type PluginCatalogItem,
   type Room,
   type SecretRequest,
   type SecretScope,
@@ -106,10 +103,6 @@ export function App() {
     open: boolean;
     tab: ExtensionsTab;
   }>({ open: false, tab: 'plugins-mcp' });
-  const [globalPlugins, setGlobalPlugins] = useState<AgyPlugin[]>([]);
-  const [pluginCatalog, setPluginCatalog] = useState<PluginCatalogItem[]>([]);
-  const [pluginsAgyAvailable, setPluginsAgyAvailable] = useState(false);
-  const [models, setModels] = useState<AgyModelOption[]>([]);
   const [piModels, setPiModels] = useState<PiModelOption[]>([]);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [usageModalOpen, setUsageModalOpen] = useState(false);
@@ -370,7 +363,7 @@ export function App() {
 
   useEffect(() => {
     const appTitle = branding.appName.trim() || DEFAULT_APP_NAME;
-    document.title = `${appTitle} — Multi-Bot Agent Workspace`;
+    document.title = `${appTitle} â€” Multi-Bot Agent Workspace`;
 
     const href = branding.faviconUrl || '/favicon.svg';
     let iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -537,12 +530,10 @@ export function App() {
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes, piModelsRes, secretReqRes] = await Promise.all([
+      const [healthRes, botsRes, roomsRes, piModelsRes, secretReqRes] = await Promise.all([
         api.getHealth(),
         api.getBots(),
         api.getRooms(),
-        api.getPlugins().catch(() => null),
-        api.getModels().catch(() => null),
         api.getPiModels().catch(() => null),
         api.getSecretRequests().catch(() => null),
       ]);
@@ -556,14 +547,6 @@ export function App() {
           room.id === openId ? { ...room, unreadCount: 0 } : room
         )
       );
-      if (pluginsRes) {
-        setGlobalPlugins(pluginsRes.plugins);
-        setPluginCatalog(pluginsRes.catalog);
-        setPluginsAgyAvailable(pluginsRes.agyAvailable);
-      }
-      if (modelsRes) {
-        setModels(modelsRes.models);
-      }
       if (piModelsRes) {
         setPiModels(piModelsRes.models);
       }
@@ -676,12 +659,12 @@ export function App() {
             if (
               prev &&
               prev.status === h.status &&
-              prev.agyMode === h.agyMode &&
-              prev.agyRequestedMode === h.agyRequestedMode &&
-              prev.agyTransport === h.agyTransport &&
-              prev.agyTargetLabel === h.agyTargetLabel &&
-              prev.agyAvailable === h.agyAvailable &&
-              prev.agyVersion === h.agyVersion &&
+              prev.agentRuntime === h.agentRuntime &&
+              prev.agentAvailable === h.agentAvailable &&
+              prev.runtimeVersion === h.runtimeVersion &&
+              prev.providersConnected === h.providersConnected &&
+              prev.providersTotal === h.providersTotal &&
+              JSON.stringify(prev.providers) === JSON.stringify(h.providers) &&
               prev.authRequired === h.authRequired &&
               JSON.stringify(prev.activeRuns) === JSON.stringify(h.activeRuns)
             ) {
@@ -1527,7 +1510,7 @@ export function App() {
             taskId: del.taskId!,
             taskRoomId: del.taskRoomId!,
             botHandle: targetBot?.handle ?? '@bot',
-            label: liveStep || 'Working on delegated task in background…',
+            label: liveStep || 'Working on delegated task in backgroundâ€¦',
             startedAt: remoteRun?.startedAt ?? m.createdAt,
             runId: remoteRun?.runId ?? null,
           };
@@ -1672,7 +1655,6 @@ export function App() {
   const handleRecheckConnection = async () => {
     setRecheckingConnection(true);
     try {
-      await api.getConnection(true).catch(() => null);
       await loadWorkspace();
     } finally {
       setRecheckingConnection(false);
@@ -1682,7 +1664,7 @@ export function App() {
   if (authState === 'checking') {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#0A0A0A]">
-        <span className="font-mono-tabular text-[12px] text-[#5C5C5C]">Connecting to Takt…</span>
+        <span className="font-mono-tabular text-[12px] text-[#5C5C5C]">Connecting to Taktâ€¦</span>
       </div>
     );
   }
@@ -1715,7 +1697,7 @@ export function App() {
               className={`h-4 w-4 ${recheckingConnection ? 'animate-spin' : ''}`}
               strokeWidth={1.7}
             />
-            <span>{recheckingConnection ? 'Connecting…' : 'Try Reconnecting'}</span>
+            <span>{recheckingConnection ? 'Connectingâ€¦' : 'Try Reconnecting'}</span>
           </button>
         </div>
       </div>
@@ -1731,6 +1713,7 @@ export function App() {
           const res = await api.setupOwner(input);
           setCurrentUser(res.user);
           setAuthState('ready');
+          setConnectionModalOpen(true);
         }}
         onLogin={async (input) => {
           const res = await api.login(input);
@@ -1752,7 +1735,7 @@ export function App() {
         health={health}
         usage={usage}
         currentUser={currentUser}
-        installedPluginsCount={globalPlugins.filter((p) => p.enabled).length}
+        installedPluginsCount={0}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         mobileOpen={mobileMenuOpen}
@@ -1894,8 +1877,8 @@ export function App() {
           room={activeRoom}
           bots={bots}
           activeBot={selectedBot}
-          agentRuntime={health?.agentRuntime ?? 'agy'}
-          models={models}
+          agentRuntime="pi"
+          models={piModels}
           piModels={piModels}
           roomActiveRuns={roomActiveRuns}
           sending={sending}
@@ -1959,10 +1942,14 @@ export function App() {
             bot={selectedBot}
             room={activeRoom}
             workspaceMeta={workspaceMeta}
-            globalPlugins={globalPlugins}
-            agentRuntime={health?.agentRuntime ?? 'agy'}
-            models={models}
+            agentRuntime="pi"
+            models={piModels}
             piModels={piModels}
+            providerStatus={
+              health?.agentRuntime === 'pi'
+                ? { connected: health.providersConnected, total: health.providersTotal }
+                : undefined
+            }
             usage={usage}
             activeRuns={activeRuns}
             memoryRefreshTick={memoryRefreshTick}
@@ -2023,8 +2010,8 @@ export function App() {
         {botModalState.open && (
           <BotModal
             bot={botModalState.bot}
-            agentRuntime={health?.agentRuntime ?? 'agy'}
-            models={models}
+            agentRuntime="pi"
+            models={piModels}
             piModels={piModels}
             onOpenProviders={() => setConnectionModalOpen(true)}
             onClose={() => setBotModalState({ open: false, bot: null })}
@@ -2099,12 +2086,10 @@ export function App() {
             bots={bots}
             initialBotId={selectedBot?.id ?? bots[0]?.id ?? null}
             initialTab={extensionsModal.tab}
-            agentRuntime={health?.agentRuntime ?? 'agy'}
-            agyAvailable={pluginsAgyAvailable}
-            plugins={globalPlugins}
-            catalog={pluginCatalog}
+            runtimeAvailable={health?.agentAvailable ?? true}
+            providersConnected={health?.providersConnected ?? 0}
+            providersTotal={health?.providersTotal ?? 0}
             onClose={() => setExtensionsModal({ open: false, tab: 'plugins-mcp' })}
-            onPluginsChange={(next) => setGlobalPlugins(next)}
             onBotWorkspaceUpdated={(botId, next) => {
               if (botId === selectedBot?.id) {
                 setWorkspaceMeta(next);

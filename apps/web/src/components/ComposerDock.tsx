@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import type {
   ActiveRunInfo,
-  AgyModelOption,
   Bot,
   PiModelOption,
   Message,
@@ -64,8 +63,8 @@ interface ComposerDockProps {
   room: Room | null;
   bots: Bot[];
   activeBot: Bot | null;
-  agentRuntime: 'agy' | 'pi';
-  models: AgyModelOption[];
+  agentRuntime?: 'pi';
+  models?: PiModelOption[];
   piModels: PiModelOption[];
   roomActiveRuns: ActiveRunInfo[];
   sending: boolean;
@@ -105,8 +104,6 @@ export function ComposerDock({
   room,
   bots,
   activeBot,
-  agentRuntime,
-  models,
   piModels,
   roomActiveRuns,
   sending,
@@ -219,16 +216,6 @@ export function ComposerDock({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [value]);
 
-  const groupedModels = useMemo(() => {
-    const groups = new Map<string, AgyModelOption[]>();
-    for (const model of models) {
-      const list = groups.get(model.group) ?? [];
-      list.push(model);
-      groups.set(model.group, list);
-    }
-    return Array.from(groups.entries());
-  }, [models]);
-
   const groupedPiModels = useMemo(() => {
     const groups = new Map<string, PiModelOption[]>();
     for (const model of piModels) {
@@ -240,15 +227,10 @@ export function ComposerDock({
   }, [piModels]);
 
   const activeModelLabel = useMemo(() => {
-    if (agentRuntime === 'pi') {
-      if (!activeBot?.providerId || !activeBot.modelId) return 'Select Provider Model';
-      const found = piModels.find((model) => model.providerId === activeBot.providerId && model.id === activeBot.modelId);
-      return found?.name ?? `${activeBot.providerId}/${activeBot.modelId}`;
-    }
-    if (!activeBot?.model) return 'Default Model';
-    const found = models.find((model) => model.id === activeBot.model);
-    return found?.label ?? activeBot.model;
-  }, [activeBot?.model, activeBot?.modelId, activeBot?.providerId, agentRuntime, models, piModels]);
+    if (!activeBot?.providerId || !activeBot.modelId) return 'Select Provider Model';
+    const found = piModels.find((model) => model.providerId === activeBot.providerId && model.id === activeBot.modelId);
+    return found?.name ?? `${activeBot.providerId}/${activeBot.modelId}`;
+  }, [activeBot?.modelId, activeBot?.providerId, piModels]);
 
   const mentionQuery = useMemo(() => {
     const match = /(?:^|\s)@([a-zA-Z0-9_-]*)$/.exec(value);
@@ -431,10 +413,10 @@ export function ComposerDock({
 
   const placeholderText =
     room?.id === 'room_hq'
-      ? 'Message Chief of Staff…'
+      ? 'Message Chief of Staffâ€¦'
       : room?.type === 'group'
-        ? `Message ${room.title}…`
-        : `Message ${activeBot?.name ?? 'bot'}…`;
+        ? `Message ${room.title}â€¦`
+        : `Message ${activeBot?.name ?? 'bot'}â€¦`;
 
   return (
     <div className="bg-[var(--bg-canvas)] px-3 pt-2 pb-safe sm:px-6 sm:pb-4">
@@ -526,7 +508,7 @@ export function ComposerDock({
                 className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <Package className="h-4 w-4 text-[var(--accent-primary)]" strokeWidth={1.6} />
-                <span>Extensions (Plugins &amp; Skills)</span>
+                <span>Extensions (Skills &amp; MCP)</span>
               </button>
               <button
                 type="button"
@@ -552,12 +534,11 @@ export function ComposerDock({
               style={{ boxShadow: 'var(--shadow-modal)' }}
             >
               <div className="flex items-center justify-between px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
-                <span>{agentRuntime === 'pi' ? `Connected models for ${activeBot.name}` : `Model for ${activeBot.name}`}</span>
-                <span className="font-mono-tabular text-[10px]">{agentRuntime === 'pi' ? piModels.length : models.length}</span>
+                <span>Connected models for {activeBot.name}</span>
+                <span className="font-mono-tabular text-[10px]">{piModels.length}</span>
               </div>
 
-              {agentRuntime === 'pi' ? (
-                groupedPiModels.length ? groupedPiModels.map(([providerId, options]) => (
+              {groupedPiModels.length ? groupedPiModels.map(([providerId, options]) => (
                   <div key={providerId} className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5">
                     <div className="px-2.5 pb-1 font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                       {providerId}
@@ -589,45 +570,7 @@ export function ComposerDock({
                     </button>
                   </div>
                 )
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void handleChooseModel(null)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
-                      !activeBot.model
-                        ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="truncate">Default (CLI setting)</span>
-                    {!activeBot.model && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2} />}
-                  </button>
-                  {groupedModels.map(([group, options]) => (
-                    <div key={group} className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5">
-                      <div className="px-2.5 pb-1 font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">{group}</div>
-                      {options.map((model) => {
-                        const selected = activeBot.model === model.id;
-                        return (
-                          <button
-                            key={model.id}
-                            type="button"
-                            onClick={() => void handleChooseModel(model.id)}
-                            className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
-                              selected
-                                ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            <span className="truncate">{model.label}</span>
-                            {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2} />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </>
-              )}
+                }
             </div>
           </>
         )}
@@ -647,7 +590,7 @@ export function ComposerDock({
           }}
         />
 
-        {/* Antigravity-Desktop-Style Two-Row Composer Card */}
+        {/* Two-row composer card */}
         <div
           onDragOver={(e) => {
             if (!onUploadFiles || !room) return;
@@ -790,7 +733,7 @@ export function ComposerDock({
                 {uploading && (
                   <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[12px] text-[var(--text-secondary)]">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]" />
-                    <span>Uploading…</span>
+                    <span>Uploadingâ€¦</span>
                   </div>
                 )}
               </div>
@@ -813,9 +756,9 @@ export function ComposerDock({
               disabled={!room}
               placeholder={
                 dragActive
-                  ? 'Drop files or images here…'
+                  ? 'Drop files or images hereâ€¦'
                   : attachments.length > 0
-                    ? 'Add a caption…'
+                    ? 'Add a captionâ€¦'
                     : placeholderText
               }
               title={

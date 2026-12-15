@@ -10,7 +10,8 @@ import type { ServerConfig } from '../config.js';
 import { createDatabase, mapMessageRow } from '../db/index.js';
 import { messages } from '../db/schema.js';
 import { seedDefaultData } from '../db/seed.js';
-import type { RunExecutionParams, RunExecutionResult } from '../runner/agy-runner.js';
+import type { RunExecutionParams, RunExecutionResult } from '../runner/runner.js';
+import { MockAgentRunner } from '../runner/mock-runner.js';
 import { createSecret } from '../services/secrets.js';
 import { buildMemoryPromptContext } from '../services/memories.js';
 
@@ -46,8 +47,6 @@ function setupTestServer() {
     dataDir: path.join(dir, 'data'),
     dbPath,
     botsDir: path.join(dir, 'bots'),
-    agyBin: 'agy',
-    agyMode: 'mock',
     printTimeout: '60s',
     authPassword: '',
     authToken: '',
@@ -56,7 +55,7 @@ function setupTestServer() {
     internalToken: 'test-internal-token',
     webDistDir: path.join(dir, 'no-dist'),
   };
-  const ctx = createTaktApp({ config, db });
+  const ctx = createTaktApp({ config, db, runnerOverride: new MockAgentRunner() });
   return {
     ...ctx,
     db,

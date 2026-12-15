@@ -35,9 +35,16 @@ export interface RunExecutionResult {
   errorMessage: string | null;
 }
 
+export interface RuntimeProviderStatus {
+  id: string;
+  name: string;
+  connected: boolean;
+}
+
 export interface AgentRuntimeStatus {
   available: boolean;
   version: string | null;
+  providers?: RuntimeProviderStatus[];
 }
 
 /** Runtime contract used by Takt services independently of the agent harness. */
@@ -47,16 +54,4 @@ export interface AgentRunner {
   listActiveRuns(): ActiveRunInfo[];
   getRuntimeStatus?(): AgentRuntimeStatus | Promise<AgentRuntimeStatus>;
   listModels?(providerId?: string, options?: { force?: boolean }): Promise<PiModelOption[]>;
-  getPluginRuntimeEnv?(db: import('../db/index.js').TaktDb): Promise<Record<string, string>>;
-  getAccountUsage?(): Promise<{ quotas: import('@takt/shared').QuotaBucket[]; remainingCredits: number | null }>;
-}
-
-/** Capabilities required by the legacy Agy configuration/management surfaces. */
-export interface AgyManagementRunner extends AgentRunner {
-  getPluginRuntimeEnv(db: import('../db/index.js').TaktDb): Promise<Record<string, string>>;
-  getSettings(): import('@takt/shared').AgyConnectionSettings;
-  updateSettings(settings: import('@takt/shared').AgyConnectionSettings): void;
-  probeConnection(settings?: import('@takt/shared').AgyConnectionSettings): Promise<import('@takt/shared').AgyConnectionStatus>;
-  detectStatus(): import('@takt/shared').AgyConnectionStatus;
-  spawnAgyCommand(args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv }): import('node:child_process').ChildProcess;
 }

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs'); fs.mkdirSync('dist/mcp', {recursive:true}); fs.copyFileSync('src/runner/mock-agy.mjs', 'dist/runner/mock-agy.mjs'); fs.copyFileSync('src/mcp/takt-control-mcp.mjs', 'dist/mcp/takt-control-mcp.mjs'); fs.copyFileSync('src/mcp/takt-vault-mcp.mjs', 'dist/mcp/takt-vault-mcp.mjs'); fs.copyFileSync('src/mcp/takt-memory-mcp.mjs', 'dist/mcp/takt-memory-mcp.mjs')\"",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs'); fs.mkdirSync('dist/mcp', {recursive:true}); fs.copyFileSync('src/mcp/takt-control-mcp.mjs', 'dist/mcp/takt-control-mcp.mjs'); fs.copyFileSync('src/mcp/takt-vault-mcp.mjs', 'dist/mcp/takt-vault-mcp.mjs'); fs.copyFileSync('src/mcp/takt-memory-mcp.mjs', 'dist/mcp/takt-memory-mcp.mjs')\"",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test src/__tests__/*.test.ts"

@@ -15,20 +15,15 @@ services:
       PORT: 3001
       TAKT_DATA_DIR: /srv/takt/data
       TAKT_BOTS_DIR: /srv/takt/bots
-      TAKT_AGY_MODE: ${TAKT_AGY_MODE:-cli}
-      TAKT_AGY_BIN: ${TAKT_AGY_BIN:-/home/takt/.local/bin/agy}
       TAKT_PRINT_TIMEOUT: ${TAKT_PRINT_TIMEOUT:-900s}
       TAKT_SESSION_SECRET: ${TAKT_SESSION_SECRET:-}
-      # Optional: if using Gemini API Key auth instead of Google OAuth
-      # GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Pi Agent providers and Composio credentials are connected from the Takt UI.
+      # Provider credentials are encrypted in SQLite using the session secret; no host config needed.
       # First visitor creates the single Owner account in the UI, then registration locks permanently.
     volumes:
       # Named volumes automatically preserve non-root (uid 1001) ownership across restarts/rebuilds:
       - takt_data:/srv/takt/data
       - takt_bots:/srv/takt/bots
-      - takt_gemini:/home/takt/.gemini
-      # Alternative: mount existing host credentials instead of signing in inside the container:
-      # - ~/.gemini:/home/takt/.gemini
     deploy:
       resources:
         limits:
@@ -40,4 +35,3 @@ services:
 volumes:
   takt_data:
   takt_bots:
-  takt_gemini:

@@ -1,28 +1,16 @@
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import type { BotUsageSummary, QuotaBucket, TokenUsage, UsageResponse } from '@takt/shared';
+import type { BotUsageSummary, TokenUsage, UsageResponse } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow } from '../db/index.js';
 import { bots, messages } from '../db/schema.js';
 import type { AgentRunner } from '../runner/runner.js';
-import { parseAgyCreditsOutput, parseAgyQuotaOutput } from '../runner/account-usage.js';
-
-
 
 export function createUsageRoutes(deps: { db: TaktDb; runner: AgentRunner }): Hono {
   const app = new Hono();
-  let quotaCache: {
-    quotas: QuotaBucket[];
-    remainingCredits: number | null;
-    fetchedAt: number;
-    targetKey: string;
-  } | null = null;
-  const QUOTA_TTL_MS = 60_000;
 
   app.get('/', async (c) => {
-    const force = c.req.query('refresh') === '1';
-
-    // 1. Aggregate local SQLite token usage across all bots
+    // Aggregate local SQLite token usage across all bots.
     const allBots = deps.db.select().from(bots).orderBy(asc(bots.createdAt)).all().map(mapBotRow);
     const botMsgRows = deps.db
       .select()
@@ -100,27 +88,21 @@ export function createUsageRoutes(deps: { db: TaktDb; runner: AgentRunner }): Ho
       }
     }
 
-    // Provider account quotas are optional; show them only when the active runtime supports them.
-    let quotas: QuotaBucket[] = [];
-    let remainingCredits: number | null = null;
-    if (deps.runner.getAccountUsage) {
-      const cacheKey = deps.runner.constructor.name;
-      if (!force && quotaCache && quotaCache.targetKey === cacheKey && Date.now() - quotaCache.fetchedAt < QUOTA_TTL_MS) {
-        quotas = quotaCache.quotas;
-        remainingCredits = quotaCache.remainingCredits;
-      } else {
-        ({ quotas, remainingCredits } = await deps.runner.getAccountUsage());
-        quotaCache = { quotas, remainingCredits, fetchedAt: Date.now(), targetKey: cacheKey };
-      }
-    }
-
+    const runtimeStatus = (await deps.runner.getRuntimeStatus?.()) ?? {
+      available: true,
+      version: null,
+      providers: [],
+    };
+    const providers = runtimeStatus.providers ?? [];
     const byBot = Array.from(byBotMap.values()).sort((a, b) => b.totalTokens - a.totalTokens);
 
     const payload: UsageResponse = {
-      accountUsageAvailable: Boolean(deps.runner.getAccountUsage),
-      agyAvailable: Boolean(deps.runner.getAccountUsage),
-      quotas,
-      remainingCredits,
+      runtime: 'pi',
+      accountUsageAvailable: false,
+      providersConnected: providers.filter((provider) => provider.connected).length,
+      providersTotal: providers.length,
+      quotas: [],
+      remainingCredits: null,
       totals,
       byBot,
       fetchedAt: new Date().toISOString(),

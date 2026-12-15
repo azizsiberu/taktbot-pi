@@ -13,9 +13,9 @@ interface UsageModalProps {
 }
 
 function formatReset(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return 'â€”';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return 'â€”';
   const diffMs = d.getTime() - Date.now();
   if (diffMs <= 0) return 'Resetting soon';
   const mins = Math.round(diffMs / 60_000);
@@ -85,7 +85,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
               </h2>
             </div>
             <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
-              Provider account usage (when supported) + Takt token telemetry
+              Pi runtime provider status + local token telemetry
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -119,7 +119,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
           <section>
             <div className="mb-2.5 flex items-center justify-between">
               <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                Provider account quota (when supported)
+                Pi runtime providers{usage ? ` (${usage.providersConnected}/${usage.providersTotal} connected)` : ''}
               </span>
               {usage?.remainingCredits !== null && usage?.remainingCredits !== undefined && (
                 <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)]">
@@ -130,7 +130,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
 
             {loading && !usage ? (
               <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 font-mono-tabular text-[12px] text-[var(--text-muted)]">
-                Loading provider account usage…
+                Loading provider account usageâ€¦
               </div>
             ) : usage && usage.quotas.length > 0 ? (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -165,7 +165,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
               <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 font-mono-tabular text-[12px] text-[var(--text-muted)]">
                 {usage?.accountUsageAvailable
                   ? 'The connected provider did not return quota details.'
-                  : 'Provider quota details are unavailable. Token telemetry is shown below.'}
+                  : 'The Pi Agent runtime reports token usage from local session telemetry. Provider account quotas are not exposed.'}
               </div>
             )}
           </section>
@@ -245,7 +245,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
                             {formatTokens(b.totalTokens)} tok
                           </div>
                           <div className="text-[10.5px] text-[var(--text-muted)]">
-                            {b.runs} run{b.runs === 1 ? '' : 's'} · in {formatTokens(b.inputTokens)} / out{' '}
+                            {b.runs} run{b.runs === 1 ? '' : 's'} Â· in {formatTokens(b.inputTokens)} / out{' '}
                             {formatTokens(b.outputTokens)}
                           </div>
                         </div>

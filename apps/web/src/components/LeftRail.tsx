@@ -1,4 +1,4 @@
-import {
+﻿import {
   Activity,
   BookOpen,
   Clock,
@@ -188,7 +188,7 @@ function RailInner({
     (chiefBot ? runningBotIds.has(chiefBot.id) : false) ||
     hqThreads.some((r) => runningRoomIds.has(r.id));
   const hqPreview = hqRunning
-    ? 'Running verification…'
+    ? 'Running verificationâ€¦'
     : stripMarkdownPreview(
         latestHqThread?.lastMessagePreview || chiefBot?.tagline || 'Chief orchestrator'
       );
@@ -353,10 +353,10 @@ function RailInner({
         >
           <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-muted)]">
-            Search or jump to…
+            Search or jump toâ€¦
           </span>
           <kbd className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-[var(--text-secondary)]">
-            ⌘K
+            âŒ˜K
           </kbd>
         </button>
       </div>
@@ -582,7 +582,7 @@ function RailInner({
               const isRunning = anyRunning || runningRoomIds.has(room.id);
               const unread = totalUnread;
               const leadBot = rootRoom.defaultBotId ? botsById.get(rootRoom.defaultBotId) : null;
-              const fallbackSubtitle = `${room.participantBotIds.length} bots${room.autoRelay ? ' · Auto-Relay' : ''}`;
+              const fallbackSubtitle = `${room.participantBotIds.length} bots${room.autoRelay ? ' Â· Auto-Relay' : ''}`;
               const preview = room.lastMessagePreview
                 ? stripMarkdownPreview(room.lastMessagePreview)
                 : fallbackSubtitle;
@@ -827,15 +827,7 @@ function RailInner({
                   }`}
                 />
                 <span className="truncate">
-                  {usage?.quotas[0]
-                    ? `Gemini ${usage.quotas[0].remainingPercent}% · ${
-                        usage.quotas[1] ? `${usage.quotas[1].remainingPercent}% 5h` : 'live'
-                      }`
-                    : health
-                      ? health.agyMode === 'cli'
-                        ? `agy CLI · ${health.agyTransport === 'ssh' ? 'SSH' : 'Local'}`
-                        : `${health.agyTransport === 'ssh' ? 'SSH · ' : ''}Simulator`
-                      : 'Offline'}
+                  {health                     ? `${health.agentAvailable ? 'Pi Agent' : 'Pi offline'} - ${health.providersConnected}/${health.providersTotal} providers`                     : 'Offline'}
                 </span>
               </div>
             </div>
@@ -849,10 +841,10 @@ function RailInner({
             }}
             title={
               health
-                ? `agy CLI Connection: ${health.agyTargetLabel} (${health.agyMode})`
-                : 'agy CLI Connection Settings (Local / Remote SSH)'
+                ? `Pi Agent providers: ${health.providersConnected} connected of ${health.providersTotal}`
+                : 'Provider connections'
             }
-            aria-label="Connection settings"
+            aria-label="Provider connections"
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <Settings className="h-3.5 w-3.5" strokeWidth={1.7} />

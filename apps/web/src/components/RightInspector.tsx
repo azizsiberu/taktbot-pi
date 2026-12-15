@@ -15,8 +15,6 @@ import {
 } from 'lucide-react';
 import type {
   ActiveRunInfo,
-  AgyModelOption,
-  AgyPlugin,
   Bot,
   BotWorkspaceMeta,
   MemoryContextPreview,
@@ -34,10 +32,10 @@ interface RightInspectorProps {
   bot: Bot | null;
   room: Room | null;
   workspaceMeta: BotWorkspaceMeta | null;
-  globalPlugins: AgyPlugin[];
-  agentRuntime: 'agy' | 'pi';
-  models: AgyModelOption[];
+  agentRuntime?: 'pi';
+  models?: PiModelOption[];
   piModels: PiModelOption[];
+  providerStatus?: { connected: number; total: number };
   usage: UsageResponse | null;
   activeRuns: ActiveRunInfo[];
   memoryRefreshTick?: number;
@@ -54,10 +52,10 @@ interface RightInspectorProps {
 }
 
 const PERMISSION_OPTIONS: Array<{ value: PermissionMode; label: string }> = [
-  { value: 'read-only', label: 'read-only (--mode plan)' },
-  { value: 'workspace', label: 'workspace (accept-edits)' },
-  { value: 'sandbox', label: 'sandbox (--sandbox)' },
-  { value: 'full', label: 'full (skip-permissions)' },
+  { value: 'read-only', label: 'read-only (read/search tools only)' },
+  { value: 'workspace', label: 'workspace (read/write/edit in bot workspace)' },
+  { value: 'sandbox', label: 'sandbox (all tools, restricted shell)' },
+  { value: 'full', label: 'full (all tools, shell confined to workspace)' },
 ];
 
 type InspectorTab = 'overview' | 'memory' | 'files' | 'extensions';
@@ -66,10 +64,8 @@ function InspectorBody({
   bot,
   room,
   workspaceMeta,
-  globalPlugins,
-  agentRuntime,
-  models,
   piModels,
+  providerStatus,
   usage,
   activeRuns,
   memoryRefreshTick = 0,
@@ -100,16 +96,6 @@ function InspectorBody({
       active = false;
     };
   }, [room?.id, bot?.id, memoryRefreshTick]);
-
-  const groupedModels = useMemo(() => {
-    const groups = new Map<string, AgyModelOption[]>();
-    for (const model of models) {
-      const list = groups.get(model.group) ?? [];
-      list.push(model);
-      groups.set(model.group, list);
-    }
-    return Array.from(groups.entries());
-  }, [models]);
 
   const groupedPiModels = useMemo(() => {
     const groups = new Map<string, PiModelOption[]>();
@@ -317,57 +303,46 @@ function InspectorBody({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-medium text-[var(--text-secondary)]">
-                    {agentRuntime === 'pi' ? `Connected model (${piModels.length} available)` : `Model (${models.length} available)`}
-                  </label>
-                  {agentRuntime === 'pi' ? (
-                    <>
-                      <select
-                        value={bot.providerId && bot.modelId ? `${bot.providerId}/${bot.modelId}` : ''}
-                        onChange={(event) => {
-                          const selected = piModels.find((model) => `${model.providerId}/${model.id}` === event.target.value);
-                          if (selected) void onQuickUpdateBot(bot.id, {
-                            model: `${selected.providerId}/${selected.id}`,
-                            providerId: selected.providerId,
-                            modelId: selected.id,
-                          });
-                        }}
-                        className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                      >
-                        <option value="">Select a connected provider model</option>
-                        {groupedPiModels.map(([providerId, options]) => (
-                          <optgroup key={providerId} label={providerId}>
-                            {options.map((model) => (
-                              <option key={`${model.providerId}/${model.id}`} value={`${model.providerId}/${model.id}`}>
-                                {model.name}
-                              </option>
-                            ))}
-                          </optgroup>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="block text-[11.5px] font-medium text-[var(--text-secondary)]">
+                      Connected model ({piModels.length} available)
+                    </label>
+                    {providerStatus && (
+                      <span className="font-mono-tabular text-[10px] text-[var(--text-muted)]">
+                        Pi · {providerStatus.connected}/{providerStatus.total} providers
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    value={bot.providerId && bot.modelId ? `${bot.providerId}/${bot.modelId}` : ''}
+                    onChange={(event) => {
+                      const selected = piModels.find((model) => `${model.providerId}/${model.id}` === event.target.value);
+                      if (selected) void onQuickUpdateBot(bot.id, {
+                        model: `${selected.providerId}/${selected.id}`,
+                        providerId: selected.providerId,
+                        modelId: selected.id,
+                      });
+                    }}
+                    className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  >
+                    <option value="">Select a connected provider model</option>
+                    {groupedPiModels.map(([providerId, options]) => (
+                      <optgroup key={providerId} label={providerId}>
+                        {options.map((model) => (
+                          <option key={`${model.providerId}/${model.id}`} value={`${model.providerId}/${model.id}`}>
+                            {model.name}
+                          </option>
                         ))}
-                        {bot.providerId && bot.modelId && !piModels.some((model) => model.providerId === bot.providerId && model.id === bot.modelId) && (
-                          <option value={`${bot.providerId}/${bot.modelId}`}>{bot.providerId}/{bot.modelId} (reselect)</option>
-                        )}
-                      </select>
-                      {piModels.length === 0 && (
-                        <button type="button" onClick={onOpenProviders} className="mt-1.5 text-[11px] text-[var(--accent-primary)] hover:underline">
-                          Connect a model provider
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <select
-                      value={bot.providerId ? '' : bot.model ?? ''}
-                      onChange={(event) => void onQuickUpdateBot(bot.id, { model: event.target.value || null })}
-                      className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                    >
-                      <option value="">Default (CLI setting)</option>
-                      {groupedModels.map(([group, options]) => (
-                        <optgroup key={group} label={group}>
-                          {options.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
-                        </optgroup>
-                      ))}
-                      {bot.model && !bot.providerId && !models.some((model) => model.id === bot.model) && <option value={bot.model}>{bot.model}</option>}
-                    </select>
+                      </optgroup>
+                    ))}
+                    {bot.providerId && bot.modelId && !piModels.some((model) => model.providerId === bot.providerId && model.id === bot.modelId) && (
+                      <option value={`${bot.providerId}/${bot.modelId}`}>{bot.providerId}/{bot.modelId} (reselect)</option>
+                    )}
+                  </select>
+                  {piModels.length === 0 && (
+                    <button type="button" onClick={onOpenProviders} className="mt-1.5 text-[11px] text-[var(--accent-primary)] hover:underline">
+                      Connect a model provider
+                    </button>
                   )}
                 </div>
 
@@ -603,7 +578,7 @@ function InspectorBody({
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-mono-tabular text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                  Skills, Plugins &amp; MCP
+                  Skills, Providers &amp; MCP
                 </span>
                 <button
                   type="button"
@@ -615,11 +590,26 @@ function InspectorBody({
                 </button>
               </div>
 
-              {(workspaceMeta &&
-                (workspaceMeta.skills.length > 0 || workspaceMeta.mcpServers.length > 0)) ||
-              globalPlugins.some((p) => p.enabled) ? (
+              <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--text-primary)]">Pi Agent runtime</span>
+                  <span className="text-[10px] text-[var(--accent-success)]">active</span>
+                </div>
+                <div className="mt-1">
+                  Providers: {providerStatus ? `${providerStatus.connected}/${providerStatus.total} connected` : 'checking'}
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenProviders}
+                  className="mt-1.5 text-[11px] text-[var(--accent-primary)] hover:underline"
+                >
+                  Manage providers &amp; tools
+                </button>
+              </div>
+
+              {(workspaceMeta && workspaceMeta.skills.length > 0) ? (
                 <div className="space-y-1.5 font-mono-tabular text-[12px]">
-                  {workspaceMeta?.skills.map((skill) => (
+                  {workspaceMeta.skills.map((skill) => (
                     <button
                       key={`skill-${skill.slug}`}
                       type="button"
@@ -630,40 +620,6 @@ function InspectorBody({
                       <span className="ml-2 shrink-0 text-[10px] text-[var(--text-muted)]">skill</span>
                     </button>
                   ))}
-                  {workspaceMeta?.mcpServers.map((mcp) => (
-                    <button
-                      key={`mcp-${mcp.name}`}
-                      type="button"
-                      onClick={() => onOpenExtensions('plugins-mcp')}
-                      className="flex w-full items-center justify-between rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                            mcp.disabled ? 'bg-[var(--text-muted)]' : 'bg-[var(--accent-success)]'
-                          }`}
-                        />
-                        <span className="truncate text-[var(--text-primary)]">{mcp.name}</span>
-                      </span>
-                      <span className="ml-2 shrink-0 text-[10px] text-[var(--text-muted)]">mcp</span>
-                    </button>
-                  ))}
-                  {globalPlugins
-                    .filter((p) => p.enabled)
-                    .map((plugin) => (
-                      <button
-                        key={`plugin-${plugin.name}`}
-                        type="button"
-                        onClick={() => onOpenExtensions('plugins-mcp')}
-                        className="flex w-full items-center justify-between rounded-[10px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-3 py-2 text-left transition-opacity hover:opacity-85"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                          <span className="truncate font-medium text-[var(--text-primary)]">{plugin.name}</span>
-                        </span>
-                        <span className="ml-2 shrink-0 text-[10px] text-[var(--accent-primary)]">plugin</span>
-                      </button>
-                    ))}
                 </div>
               ) : (
                 <button
@@ -671,7 +627,7 @@ function InspectorBody({
                   onClick={() => onOpenExtensions('skills')}
                   className="w-full rounded-[10px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2.5 text-left font-mono-tabular text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
-                  + Add Skill or Plugin/MCP
+                  + Add Skill
                 </button>
               )}
 

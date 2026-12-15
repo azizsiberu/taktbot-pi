@@ -1,4 +1,4 @@
-export type PermissionMode = 'read-only' | 'workspace' | 'sandbox' | 'full';
+﻿export type PermissionMode = 'read-only' | 'workspace' | 'sandbox' | 'full';
 
 export type RoomType = 'direct' | 'group';
 
@@ -61,64 +61,6 @@ export interface McpServerConfig {
   disabled?: boolean;
 }
 
-export type PluginConnectionStatus = 'connected' | 'needs_auth' | 'cli_auth' | 'ready';
-
-export type PluginAuthMethod = 'oauth' | 'bearer' | 'stdio_token' | 'variables';
-
-export interface PluginVariableDef {
-  name: string;
-  title?: string;
-  description?: string;
-  link?: string;
-}
-
-export interface PluginConnectionInfo {
-  status: PluginConnectionStatus;
-  authMethod: PluginAuthMethod | null;
-  supportedMethods: PluginAuthMethod[];
-  serverUrl?: string;
-  mcpKey?: string;
-  connectedAt?: string;
-  expiresAt?: string | null;
-  hasRefreshToken?: boolean;
-  accountLabel?: string | null;
-  tokenHint?: string | null;
-  toolCount?: number | null;
-  lastError?: string | null;
-  variables?: PluginVariableDef[];
-  tokenLabel?: string;
-  tokenPlaceholder?: string;
-  tokenHelpUrl?: string;
-  tokenHelpHint?: string;
-  cliHint?: string;
-}
-
-export interface AgyPlugin {
-  name: string;
-  enabled: boolean;
-  version?: string;
-  source?: string;
-  path?: string;
-  skills: string[];
-  mcpServers: string[];
-  connection?: PluginConnectionInfo;
-}
-
-export interface PluginCatalogItem {
-  name: string;
-  target: string;
-  displayName: string;
-  category: 'Google Workspace' | 'Developer & Cloud' | 'Design & Productivity';
-  description: string;
-  marketplace: string;
-}
-
-export interface PluginsResponse {
-  agyAvailable: boolean;
-  plugins: AgyPlugin[];
-  catalog: PluginCatalogItem[];
-}
-
 export interface PiAuthMethod {
   type: 'api_key' | 'oauth';
   label: string;
@@ -149,17 +91,6 @@ export interface PiModelsResponse {
   models: PiModelOption[];
 }
 
-export interface AgyModelOption {
-  id: string;
-  label: string;
-  group: string;
-}
-
-export interface ModelsResponse {
-  agyAvailable: boolean;
-  models: AgyModelOption[];
-}
-
 export interface QuotaBucket {
   family: string;
   window: string;
@@ -182,9 +113,10 @@ export interface BotUsageSummary {
 }
 
 export interface UsageResponse {
+  runtime: 'pi';
   accountUsageAvailable: boolean;
-  /** @deprecated Kept temporarily for legacy clients while Agy surfaces are removed. */
-  agyAvailable: boolean;
+  providersConnected: number;
+  providersTotal: number;
   quotas: QuotaBucket[];
   remainingCredits: number | null;
   totals: {
@@ -469,7 +401,7 @@ export function formatDelegationLabel(
   botLabel: (botId: string) => string
 ): string {
   const parts = delegationBadgeParts(delegation, botLabel);
-  return `${parts.primary} · ${parts.secondary}`;
+  return `${parts.primary} Â· ${parts.secondary}`;
 }
 
 export interface Message {
@@ -522,64 +454,21 @@ export interface AuthStatusResponse {
   user: AuthUser | null;
 }
 
-export type AgyTransportMode = 'local' | 'ssh';
-export type AgyRequestedMode = 'cli' | 'auto' | 'mock';
-
-export interface AgySshConfig {
-  host: string;
-  port: number;
-  username: string;
-  identityFile: string;
-  remoteAgyBin: string;
-  remoteBotsDir: string;
-}
-
-export interface AgyConnectionSettings {
-  transport: AgyTransportMode;
-  requestedMode: AgyRequestedMode;
-  localAgyBin: string;
-  ssh: AgySshConfig;
-}
-
-export interface AgyConnectionStatus {
-  transport: AgyTransportMode;
-  effectiveMode: 'cli' | 'mock';
-  requestedMode: AgyRequestedMode;
-  available: boolean;
-  version: string | null;
-  targetLabel: string;
-  error: string | null;
-}
-
-export interface AgyConnectionResponse {
-  settings: AgyConnectionSettings;
-  status: AgyConnectionStatus;
-}
-
-export interface UpdateAgyConnectionInput {
-  transport?: AgyTransportMode;
-  requestedMode?: AgyRequestedMode;
-  localAgyBin?: string;
-  ssh?: Partial<AgySshConfig>;
+export interface RuntimeProviderHealth {
+  id: string;
+  name: string;
+  connected: boolean;
 }
 
 export interface HealthResponse {
   status: 'ok';
   uptimeSeconds: number;
-  agentRuntime: 'agy' | 'pi';
+  agentRuntime: 'pi';
   agentAvailable: boolean;
-  /** @deprecated Present only when the Agy runtime is active. */
-  agyMode?: 'cli' | 'mock';
-  /** @deprecated Present only when the Agy runtime is active. */
-  agyRequestedMode?: AgyRequestedMode;
-  /** @deprecated Present only when the Agy runtime is active. */
-  agyTransport?: AgyTransportMode;
-  /** @deprecated Present only when the Agy runtime is active. */
-  agyTargetLabel?: string;
-  /** @deprecated Present only when the Agy runtime is active. */
-  agyAvailable?: boolean;
-  /** @deprecated Present only when the Agy runtime is active. */
-  agyVersion?: string | null;
+  runtimeVersion: string | null;
+  providersConnected: number;
+  providersTotal: number;
+  providers: RuntimeProviderHealth[];
   activeRuns: ActiveRunInfo[];
   authRequired: boolean;
 }
@@ -1050,7 +939,7 @@ export const SKILL_TEMPLATES: BotSkill[] = [
     content: [
       '# Meeting Notes',
       '',
-      '1. Summarize key decisions in 3–5 bullet points.',
+      '1. Summarize key decisions in 3â€“5 bullet points.',
       '2. List action items with explicit owner (`@handle`) and target milestone.',
       '3. Highlight open questions or blockers separately.',
     ].join('\n'),
@@ -1066,97 +955,6 @@ export const SKILL_TEMPLATES: BotSkill[] = [
       '2. Trace root cause using 5 Whys.',
       '3. Propose concrete guardrails, alerts, and automated tests.',
     ].join('\n'),
-  },
-];
-
-export const PLUGIN_CATALOG: PluginCatalogItem[] = [
-  {
-    name: 'gmail',
-    target: 'gmail@antigravity-plugins-official',
-    displayName: 'Gmail',
-    category: 'Google Workspace',
-    description: 'Search, read, draft, and send emails in Gmail.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'gdrive',
-    target: 'gdrive@antigravity-plugins-official',
-    displayName: 'Google Drive',
-    category: 'Google Workspace',
-    description: 'Search, upload, download, and share Drive files.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'gdocs',
-    target: 'gdocs@antigravity-plugins-official',
-    displayName: 'Google Docs',
-    category: 'Google Workspace',
-    description: 'Read, draft, and edit Google Docs documents.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'gsheets',
-    target: 'gsheets@antigravity-plugins-official',
-    displayName: 'Google Sheets',
-    category: 'Google Workspace',
-    description: 'Read, write, and format spreadsheets.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'gslides',
-    target: 'gslides@antigravity-plugins-official',
-    displayName: 'Google Slides',
-    category: 'Google Workspace',
-    description: 'Read, edit, and export presentations.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'gcalendar',
-    target: 'gcalendar@antigravity-plugins-official',
-    displayName: 'Google Calendar',
-    category: 'Google Workspace',
-    description: 'Check availability, schedule events, and RSVP.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'chrome-devtools-plugin',
-    target: 'chrome-devtools-plugin@antigravity-plugins-official',
-    displayName: 'Chrome DevTools',
-    category: 'Developer & Cloud',
-    description: 'Browser automation, debugging, and performance analysis via DevTools.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'gemini-api',
-    target: 'gemini-api@antigravity-plugins-official',
-    displayName: 'Gemini API',
-    category: 'Developer & Cloud',
-    description: 'Build apps and CLI workflows with Gemini APIs.',
-    marketplace: 'antigravity-plugins-official',
-  },
-  {
-    name: 'cloudflare',
-    target: 'cloudflare@antigravity-plugins-partners',
-    displayName: 'Cloudflare',
-    category: 'Developer & Cloud',
-    description: 'Deploy Workers, storage, and AI through Cloudflare MCP.',
-    marketplace: 'antigravity-plugins-partners',
-  },
-  {
-    name: 'notion',
-    target: 'notion@antigravity-plugins-partners',
-    displayName: 'Notion',
-    category: 'Design & Productivity',
-    description: 'Search, create, and manage Notion pages, databases, and wikis.',
-    marketplace: 'antigravity-plugins-partners',
-  },
-  {
-    name: 'clickup',
-    target: 'clickup@antigravity-plugins-partners',
-    displayName: 'ClickUp',
-    category: 'Design & Productivity',
-    description: 'Manage tasks, time tracking, and workspace collaboration.',
-    marketplace: 'antigravity-plugins-partners',
   },
 ];
 

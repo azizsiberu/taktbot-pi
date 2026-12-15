@@ -43,7 +43,25 @@ test('Pi MCP servers expose only role-appropriate Takt tools and allowlisted run
   assert.equal(chiefControl.env.TAKT_TASK_ONLY, undefined);
 });
 
-test('Pi runtime starts and closes the role-scoped Takt MCP servers', async () => {
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForExit(pids: number[], timeoutMs = 8_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (pids.every((pid) => !processAlive(pid))) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.deepEqual(pids.filter(processAlive), [], 'MCP child processes should exit after close');
+}
+
+test('Pi runtime starts and closes the role-scoped Takt MCP servers without orphan processes', async () => {
   const bridge = await connectPiInternalTools(context);
   try {
     const names = bridge.tools.map((tool) => tool.name);
@@ -51,9 +69,30 @@ test('Pi runtime starts and closes the role-scoped Takt MCP servers', async () =
     assert.ok(names.includes('takt_memory_search'));
     assert.ok(names.includes('takt_list_secrets'));
     assert.ok(!names.includes('takt_create_bot'));
+    assert.equal(bridge.pids.length, 3);
   } finally {
     await bridge.close();
+    await bridge.close();
   }
+  await waitForExit(bridge.pids);
+});
+
+test('aborted Pi tool initialization closes already-spawned MCP child processes', async () => {
+  const controller = new AbortController();
+  const startedPids: number[] = [];
+  await assert.rejects(
+    () => connectPiInternalTools({
+      ...context,
+      signal: controller.signal,
+      onTransportStarted: (pid) => {
+        startedPids.push(pid);
+        controller.abort();
+      },
+    }),
+    /aborted/i
+  );
+  assert.ok(startedPids.length >= 1);
+  await waitForExit(startedPids);
 });
 
 test('Pi custom tools preserve MCP schemas, pass cancellation, and surface errors', async () => {

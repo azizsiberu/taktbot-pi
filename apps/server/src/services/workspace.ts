@@ -40,7 +40,7 @@ export function resolveBotWorkspacePath(botsRoot: string, handle: string): strin
 }
 
 /**
- * Antigravity CLI (`agy`) reads workspace-level customizations from `.agents/`:
+ * Bots keep workspace-level customizations in `.agents/`:
  *   - `.agents/skills/<slug>/SKILL.md`
  *   - `.agents/mcp_config.json`
  *   - `.agents/rules/persona.md`

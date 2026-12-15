@@ -22,7 +22,6 @@ import {
   stageAttachmentsForBot,
   type StagedBotAttachment,
 } from './attachments.js';
-import { buildPluginAuthRuntimeHint } from './plugin-connections.js';
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
 import { inspectBotWorkspace } from './workspace.js';
 import { continuationPrompt, steerPromptAddition } from './live-steer.js';
@@ -847,19 +846,9 @@ export class MessageDispatcher {
         const activeTask = this.db.select().from(tasks).where(eq(tasks.messageId, botMsgId)).get();
         if (activeTask) this.updateTaskMarkers(activeTask.id, 'in_progress');
 
-        // Auto-refresh expiring OAuth tokens & collect env-delivered plugin tokens (e.g. Gmail/Google Workspace)
-        const pluginRuntimeEnv = this.runner.getPluginRuntimeEnv
-          ? await this.runner.getPluginRuntimeEnv(this.db).catch(() => ({} as Record<string, string>))
-          : {};
         const secretEnv = this.sessionSecret
           ? resolveSecretsForBot(this.db, this.sessionSecret, opts.bot.id)
           : {};
-        const pluginAuthHint = buildPluginAuthRuntimeHint(pluginRuntimeEnv);
-        live.pluginHint = pluginAuthHint ?? '';
-        if (pluginAuthHint && !live.hintApplied) {
-          live.prompt = `${pluginAuthHint}\n\n${live.prompt}`;
-          live.hintApplied = true;
-        }
         live.conversationId = sessionRow?.conversationId ?? sessionRow?.agyConversationId ?? null;
 
         if (this.canceledQueuedRuns.has(runId) || this.userCanceledRunIds.has(runId)) {
@@ -873,7 +862,6 @@ export class MessageDispatcher {
 
         const runEnv = {
           ...secretEnv,
-          ...pluginRuntimeEnv,
           TAKT_BOT_ID: opts.bot.id,
           TAKT_ROOM_ID: opts.room.id,
           TAKT_RUN_ID: runId,

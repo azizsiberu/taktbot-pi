@@ -11,8 +11,7 @@ seedDefaultData(db, config.botsDir, {
   internalToken: config.internalToken,
 });
 
-const { app, runner, shutdown } = createTaktApp({ config, db });
-const agyStatus = config.agentRuntime === 'agy' ? runner.detectStatus(true) : null;
+const { app, shutdown } = createTaktApp({ config, db });
 
 const server = serve(
   {
@@ -22,9 +21,7 @@ const server = serve(
   },
   (info) => {
     console.log(
-      `[takt] server listening on http://${info.address}:${info.port} (runtime=${config.agentRuntime}${
-        agyStatus ? `, agy=${agyStatus.effectiveMode}, target=${agyStatus.targetLabel}${agyStatus.version ? `, version=${agyStatus.version}` : ''}` : ''
-      })`
+      `[takt] server listening on http://${info.address}:${info.port} (runtime=${config.agentRuntime})`
     );
   }
 );

@@ -8,6 +8,7 @@ import type { ServerConfig } from '../config.js';
 import { createDatabase } from '../db/index.js';
 import { messages } from '../db/schema.js';
 import { seedDefaultData } from '../db/seed.js';
+import { MockAgentRunner } from '../runner/mock-runner.js';
 
 it('paginates room messages with default limit=50, before cursor, and hasMore', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-page-'));
@@ -21,8 +22,6 @@ it('paginates room messages with default limit=50, before cursor, and hasMore', 
     dataDir: path.join(dir, 'data'),
     dbPath,
     botsDir: path.join(dir, 'bots'),
-    agyBin: 'agy',
-    agyMode: 'mock',
     printTimeout: '60s',
     authPassword: '',
     authToken: '',
@@ -31,7 +30,7 @@ it('paginates room messages with default limit=50, before cursor, and hasMore', 
     internalToken: 'test-internal',
     webDistDir: path.join(dir, 'no-dist'),
   };
-  const { app } = createTaktApp({ config, db });
+  const { app } = createTaktApp({ config, db, runnerOverride: new MockAgentRunner() });
 
   try {
     // Insert 75 messages strictly newer than the seeded welcome message (76 total)

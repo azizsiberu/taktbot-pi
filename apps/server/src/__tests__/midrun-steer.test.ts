@@ -9,7 +9,8 @@ import type { ServerConfig } from '../config.js';
 import { createDatabase } from '../db/index.js';
 import { messages } from '../db/schema.js';
 import { seedDefaultData } from '../db/seed.js';
-import type { RunExecutionParams, RunExecutionResult } from '../runner/agy-runner.js';
+import type { RunExecutionParams, RunExecutionResult } from '../runner/runner.js';
+import { MockAgentRunner } from '../runner/mock-runner.js';
 import { continuationPrompt, steerPromptAddition, steerVisibleNote } from '../services/live-steer.js';
 
 const doneResult = (contentMd: string, conversationId: string | null = 'conv-1'): RunExecutionResult => ({
@@ -36,8 +37,6 @@ function harness() {
     dataDir: path.join(dir, 'data'),
     dbPath,
     botsDir: path.join(dir, 'bots'),
-    agyBin: 'agy',
-    agyMode: 'mock',
     printTimeout: '60s',
     authPassword: '',
     authToken: '',
@@ -46,7 +45,7 @@ function harness() {
     internalToken: 'test-internal',
     webDistDir: path.join(dir, 'no-dist'),
   };
-  const created = createTaktApp({ config, db });
+  const created = createTaktApp({ config, db, runnerOverride: new MockAgentRunner() });
   return {
     ...created,
     db,

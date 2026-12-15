@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Takt | Open-Source, Self-Hosted Grok Bot Alternative for Antigravity CLI</title>
+  <title>Takt | Self-Hosted Multi-Bot Workspace Powered by Pi Agent</title>
   <meta
     name="description"
-    content="Open-source, self-hosted Grok Bot alternative powered by Google Antigravity CLI (agy). Multi-bot AI workspace with a Chief of Staff orchestrator, isolated .agents/ workspaces, MCP & skills studio, inline document viewer, and single-owner auth."
+    content="Self-hosted multi-bot AI workspace powered by Pi Agent. Connect your own model providers, give every bot an isolated workspace and permission policy, manage skills and Composio toolkits, and use single-owner auth."
   />
-  <meta property="og:title" content="Takt | Open-Source Grok Bot Alternative" />
+  <meta property="og:title" content="Takt | Self-Hosted Multi-Bot Workspace" />
   <meta
     property="og:description"
-    content="Self-hosted multi-bot AI workspace powered by Google Antigravity CLI (agy). Led by Chief of Staff with isolated bot workspaces, MCP/skills, and built-in document viewer."
+    content="Self-hosted multi-bot AI workspace powered by Pi Agent. Bring your own model provider, connect Composio toolkits, and run a Chief of Staff-led team."
   />
   <meta property="og:image" content="https://azizsiberu.github.io/taktbot/screenshots/workspace-hq.png" />
   <meta property="og:type" content="website" />
@@ -624,17 +624,17 @@
       <div class="container">
         <div class="pill">
           <span class="pill-dot"></span>
-          <span>Open-Source, Self-Hosted Grok Bot Alternative</span>
+          <span>Self-Hosted Multi-Bot Workspace with Pi Agent Built In</span>
         </div>
 
         <h1 class="font-display">
-          Your personal multi-bot AI workspace, powered by Antigravity CLI.
+          Your personal multi-bot AI workspace, powered by Pi Agent.
         </h1>
 
         <p class="hero-sub">
-          Takt gives every AI specialist its own isolated workspace, rules, skills, MCP servers,
-          model picker, and persistent memory. Led by a built-in Chief of Staff bot that recruits
-          your team on demand.
+          Takt gives every AI specialist its own isolated workspace, rules, skills, permission
+          policy, model picker, and persistent session memory. Connect your own model providers
+          and Composio toolkits, led by a built-in Chief of Staff bot that recruits your team on demand.
         </p>
 
         <div class="hero-ctas">
@@ -660,7 +660,7 @@
             <button type="button" class="copy-btn font-mono" id="heroCopyBtn">Copy</button>
           </div>
           <div class="install-code font-mono" id="heroInstallCmd">
-            docker compose up -d --build &amp;&amp; docker compose exec -it takt agy
+            docker compose up -d --build
           </div>
         </div>
 
@@ -696,10 +696,10 @@
             Built-in Document Viewer
           </button>
           <button type="button" class="gallery-tab" data-shot="extensions">
-            Extensions Studio (MCP &amp; Skills)
+            Extensions Studio (Pi &amp; Composio)
           </button>
           <button type="button" class="gallery-tab" data-shot="onboarding">
-            4-Step Onboarding Wizard
+            Owner Setup &amp; Provider Connections
           </button>
           <button type="button" class="gallery-tab" data-shot="hq">
             Chief of Staff &amp; #hq
@@ -732,8 +732,8 @@
           <div class="eyebrow font-mono">Why Takt</div>
           <h2 class="font-display">Everything you need in one self-hosted stack</h2>
           <p>
-            No external database server required. Runs on Node.js + SQLite WAL and streams directly
-            from the official Antigravity CLI.
+            No external database server or agent CLI required. Runs on Node.js 24 + SQLite WAL
+            with Pi Agent built in and streams directly to your browser.
           </p>
         </div>
 
@@ -768,20 +768,20 @@
 
           <article class="card">
             <div class="card-icon">⚡</div>
-            <h3>Inline Model Picker &amp; Quotas</h3>
+            <h3>Per-Bot Provider &amp; Model Picker</h3>
             <p>
-              Switch between Gemini 4, Flash, Claude, and GPT models directly from the chat
-              composer, and track live <code>agy /usage</code> limits alongside per-bot token logs.
+              Connect multiple model providers with your own API keys or OAuth, then choose an
+              independent provider and model for each bot directly from the chat composer and track
+              reported token usage.
             </p>
           </article>
 
           <article class="card">
             <div class="card-icon">🧩</div>
-            <h3>Unified Extensions Studio</h3>
+            <h3>Extensions Studio &amp; Composio</h3>
             <p>
-              Install global <code>agy</code> plugins (Google Workspace, Cloudflare, Chrome
-              DevTools) and configure per-bot MCP servers and <code>SKILL.md</code> files from one
-              modal.
+              Connect Composio toolkits with explicit per-bot grants, inspect Pi runtime and
+              provider status, and install or author <code>SKILL.md</code> files from one modal.
             </p>
           </article>
 
@@ -789,8 +789,8 @@
             <div class="card-icon">🔒</div>
             <h3>Single-Owner Security</h3>
             <p>
-              The first visitor completes a guided 4-step wizard to register the Owner account
-              (<code>scrypt</code> hashed), permanently locking signup afterwards.
+              The first visitor creates the Owner account (<code>scrypt</code> hashed), permanently
+              locking signup, and provider credentials are encrypted at rest inside Takt's SQLite database.
             </p>
           </article>
 
@@ -798,8 +798,8 @@
             <div class="card-icon">🎨</div>
             <h3>Custom Name &amp; Favicon</h3>
             <p>
-              White-label your workspace in one click: customize the app name, pick from 12 cute
-              Google-style mascot SVG presets, or upload your own favicon with instant tab, sidebar,
+              White-label your workspace in one click: customize the app name, pick from Takt
+              geometric icon presets, or upload your own favicon with instant tab, sidebar,
               login, and PWA manifest sync.
             </p>
           </article>
@@ -833,8 +833,8 @@
           <div class="eyebrow font-mono">Quick Start</div>
           <h2 class="font-display">Run on Docker, Windows PC, or Linux VPS</h2>
           <p>
-            Install Takt on the same machine as <code>agy</code> CLI for zero-SSH local execution,
-            or spin up the all-in-one Docker container with <code>agy</code> pre-installed.
+            Takt ships Pi Agent inside the server. Just install Node.js 24 or use Docker Compose,
+            create the Owner account, then connect your own model provider from Provider Connections.
           </p>
         </div>
 
@@ -846,11 +846,10 @@
             </h3>
             <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot.git
 cd taktbot
-docker compose up -d --build
-docker compose exec -it takt agy</pre>
+docker compose up -d --build</pre>
             <p style="font-size: 12.5px; color: var(--muted)">
-              Includes Node 22, Takt, <code>agy</code> CLI, and optional headless Chromium with
-              persistent volumes for SQLite, bot workspaces, and Google OAuth credentials.
+              Includes Node 24, built-in Pi Agent, and optional headless Chromium with persistent
+              volumes for SQLite, Pi sessions, and bot workspaces. No agent CLI to install.
             </p>
           </div>
 
@@ -859,14 +858,13 @@ docker compose exec -it takt agy</pre>
               <span>Windows PC</span>
               <span class="badge">PowerShell</span>
             </h3>
-            <pre class="code-box font-mono">irm https://antigravity.google/cli/install.ps1 | iex
-agy
-git clone https://github.com/azizsiberu/taktbot.git
+            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot.git
 cd taktbot
 npm.cmd install &amp;&amp; npm.cmd run build
 npm.cmd run start</pre>
             <p style="font-size: 12.5px; color: var(--muted)">
-              Open <code>http://localhost:3001</code> to complete the 4-step onboarding wizard.
+              Requires Node.js 24 (minimum 22.19). Open <code>http://localhost:3001</code>, create
+              the Owner account, then connect a model provider in the UI.
             </p>
           </div>
 
@@ -875,15 +873,12 @@ npm.cmd run start</pre>
               <span>Linux VPS</span>
               <span class="badge">Node + PM2</span>
             </h3>
-            <pre class="code-box font-mono">curl -fsSL https://antigravity.google/cli/install.sh | bash
-export PATH="$HOME/.local/bin:$PATH"
-agy
-git clone https://github.com/azizsiberu/taktbot.git
+            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot.git
 cd taktbot &amp;&amp; npm install &amp;&amp; npm run build
 pm2 start apps/server/dist/index.js --name takt</pre>
             <p style="font-size: 12.5px; color: var(--muted)">
-              Place behind Caddy, Nginx HTTPS, or Tailscale for private access from desktop and
-              mobile.
+              Requires Node.js 24. Place behind Caddy, Nginx HTTPS, or Tailscale for private access
+              from desktop and mobile, then connect providers from the UI.
             </p>
           </div>
         </div>
@@ -901,24 +896,22 @@ pm2 start apps/server/dist/index.js --name takt</pre>
         <div style="display: flex; gap: 18px; font-size: 13px">
           <a href="https://github.com/azizsiberu/taktbot" target="_blank" rel="noopener">GitHub Repository</a>
           <a href="https://github.com/azizsiberu/taktbot/issues" target="_blank" rel="noopener">Issues</a>
-          <a href="https://antigravity.google/docs" target="_blank" rel="noopener">Antigravity CLI Docs</a>
+          <a href="https://github.com/azizsiberu/taktbot#readme" target="_blank" rel="noopener">Documentation</a>
         </div>
       </div>
       <p class="disclaimer">
-        Disclaimer: Takt is an independent, unofficial, single-owner self-hosted UI built around
-        the official Google Antigravity CLI (<code>agy -p --output-format stream-json</code>). It
-        is not affiliated with or endorsed by Google. Do not redistribute personal account quotas
-        as a shared multi-user service, and always comply with the Google Antigravity Terms of
-        Service.
+        Disclaimer: Takt is an independent, self-hosted single-owner workspace with Pi Agent built
+        in. It does not provide model accounts, API keys, or billing; connect your own model
+        provider and Composio account and comply with each provider's terms.
       </p>
     </div>
   </footer>
 
   <script>
     const INSTALL_CMDS = {
-      docker: 'docker compose up -d --build && docker compose exec -it takt agy',
-      windows: 'irm https://antigravity.google/cli/install.ps1 | iex && agy',
-      vps: 'curl -fsSL https://antigravity.google/cli/install.sh | bash && agy'
+      docker: 'docker compose up -d --build',
+      windows: 'git clone https://github.com/azizsiberu/taktbot.git && cd taktbot && npm.cmd install && npm.cmd run build && npm.cmd run start',
+      vps: 'git clone https://github.com/azizsiberu/taktbot.git && cd taktbot && npm install && npm run build && npm run start'
     };
 
     const heroCmdEl = document.getElementById('heroInstallCmd');
@@ -956,14 +949,14 @@ pm2 start apps/server/dist/index.js --name takt</pre>
       extensions: {
         src: './screenshots/extensions-studio.png',
         url: 'takt · Extensions Studio',
-        alt: 'Takt Extensions Studio showing Google Workspace plugins, MCP servers, and Skills',
-        caption: 'Install official agy plugins (Gmail, Drive, Docs, Sheets, Calendar, Cloudflare, Chrome DevTools) and manage per-bot MCP servers and skills in one place.'
+        alt: 'Takt Extensions Studio showing Pi runtime, model providers, Composio toolkits, and Skills',
+        caption: 'Inspect Pi runtime and provider status, connect Composio toolkits with per-bot grants, and manage skills in one place.'
       },
       onboarding: {
         src: './screenshots/onboarding.png',
-        url: 'takt · 4-Step Onboarding Wizard',
-        alt: 'Takt 4-step single-owner onboarding wizard',
-        caption: 'Guided first-run setup: claim your single-owner account, pick Windows/Linux/Docker/SSH, copy install commands, and test live agy CLI status.'
+        url: 'takt · Owner Setup & Provider Connections',
+        alt: 'Takt single-owner setup and provider connections flow',
+        caption: 'Claim the single-owner account, then connect your own AI model providers from Provider Connections.'
       },
       hq: {
         src: './screenshots/workspace-hq.png',

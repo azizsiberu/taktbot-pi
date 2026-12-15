@@ -1,6 +1,6 @@
 /**
  * Per-(roomId, botId) sequential lock queue.
- * Ensures a single bot in a single room executes one `agy` process at a time,
+ * Ensures a single bot in a single room executes one Pi Agent turn at a time,
  * while different bots in the same group room run concurrently.
  */
 export class SessionQueue {

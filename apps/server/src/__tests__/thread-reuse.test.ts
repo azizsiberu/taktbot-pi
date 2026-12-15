@@ -7,7 +7,8 @@ import { createTaktApp } from '../app.js';
 import type { ServerConfig } from '../config.js';
 import { createDatabase } from '../db/index.js';
 import { seedDefaultData } from '../db/seed.js';
-import type { RunExecutionParams, RunExecutionResult } from '../runner/agy-runner.js';
+import type { RunExecutionParams, RunExecutionResult } from '../runner/runner.js';
+import { MockAgentRunner } from '../runner/mock-runner.js';
 
 const done = (contentMd: string): RunExecutionResult => ({
   conversationId: null,
@@ -33,8 +34,6 @@ it('reuses one specialist thread per project', async () => {
     dataDir: path.join(dir, 'data'),
     dbPath,
     botsDir: path.join(dir, 'bots'),
-    agyBin: 'agy',
-    agyMode: 'mock',
     printTimeout: '60s',
     authPassword: '',
     authToken: '',
@@ -43,7 +42,7 @@ it('reuses one specialist thread per project', async () => {
     internalToken: 'test-internal',
     webDistDir: path.join(dir, 'no-dist'),
   };
-  const { app, runner, dispatcher, queue } = createTaktApp({ config, db });
+  const { app, runner, dispatcher, queue } = createTaktApp({ config, db, runnerOverride: new MockAgentRunner() });
   const calls: RunExecutionParams[] = [];
   let releaseSource!: () => void;
   const sourceGate = new Promise<void>((resolve) => {

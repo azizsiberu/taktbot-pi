@@ -15,7 +15,7 @@ import {
   setComposioToolkitAccess,
 } from '../services/composio.js';
 
-test('Composio catalog keeps toolkits even when Agy has a native plugin for them', async () => {
+test('Composio catalog keeps toolkits available for Pi external connections', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-composio-full-catalog-'));
   const { db, sqlite } = createDatabase(path.join(tmpDir, 'takt.db'));
   const sessionSecret = 'test-composio-session-secret';
@@ -88,6 +88,8 @@ test('Composio catalog keeps toolkits even when Agy has a native plugin for them
     await setComposioToolkitAccess({ db, sessionSecret, botId: 'bot_allowed', toolkitSlug: 'gmail', enabled: true });
     assert.equal(isComposioToolkitAuthorized(db, 'bot_allowed', 'gmail'), true);
     assert.equal(isComposioToolkitAuthorized(db, 'bot_denied', 'gmail'), false);
+    const deniedConnection = await getComposioRuntimeConnection({ db, sessionSecret, botId: 'bot_denied' });
+    assert.equal(deniedConnection, null);
     const runtimeConnection = await getComposioRuntimeConnection({ db, sessionSecret, botId: 'bot_allowed' });
     assert.deepEqual(runtimeConnection?.toolkitSlugs, ['gmail']);
     assert.equal(runtimeConnection?.headers.Authorization, 'Bearer runtime-mcp-secret');
@@ -101,6 +103,8 @@ test('Composio catalog keeps toolkits even when Agy has a native plugin for them
 
     await setComposioToolkitAccess({ db, sessionSecret, botId: 'bot_allowed', toolkitSlug: 'gmail', enabled: false });
     assert.equal(isComposioToolkitAuthorized(db, 'bot_allowed', 'gmail'), false);
+    const revokedConnection = await getComposioRuntimeConnection({ db, sessionSecret, botId: 'bot_allowed' });
+    assert.equal(revokedConnection, null);
 
     assert.equal(isComposioToolForToolkit('GMAIL_SEND_EMAIL', 'gmail'), true);
     assert.equal(isComposioToolForToolkit('NOTION_SEARCH', 'gmail'), false);

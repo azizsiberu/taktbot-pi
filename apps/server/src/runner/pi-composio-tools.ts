@@ -30,30 +30,55 @@ function toolText(result: Awaited<ReturnType<McpClient['callTool']>>): string {
   return result.isError ? 'The Composio tool returned an error without details.' : 'The Composio tool completed without text output.';
 }
 
-export async function connectPiComposioTools(opts: {
+export interface PiComposioToolOptions {
   db: TaktDb;
   sessionSecret: string;
   botId: string;
-}): Promise<PiComposioToolBridge | null> {
-  let connection = await getComposioRuntimeConnection(opts);
-  if (!connection) return null;
+  signal?: AbortSignal;
+  connectTimeoutMs?: number;
+  requestTimeoutMs?: number;
+  listTimeoutMs?: number;
+  getConnection?: typeof getComposioRuntimeConnection;
+  refreshConnection?: typeof refreshComposioRuntimeConnection;
+}
+
+const UNAVAILABLE_MESSAGE = 'Composio tools are temporarily unavailable. Check the Composio connection and retry.';
+
+export async function connectPiComposioTools(opts: PiComposioToolOptions): Promise<PiComposioToolBridge | null> {
+  if (opts.signal?.aborted) return null;
+  const getConnection = opts.getConnection ?? getComposioRuntimeConnection;
+  const refreshConnection = opts.refreshConnection ?? refreshComposioRuntimeConnection;
+  let connection: Awaited<ReturnType<typeof getComposioRuntimeConnection>>;
+  try {
+    connection = await getConnection(opts);
+  } catch {
+    if (opts.signal?.aborted) return null;
+    throw new Error(UNAVAILABLE_MESSAGE);
+  }
+  if (!connection || opts.signal?.aborted) return null;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const currentConnection = connection;
-    if (!currentConnection) break;
+    if (!currentConnection || opts.signal?.aborted) break;
     const client = new McpClient({
       name: 'Takt Pi Composio Runtime',
       version: '0.1.0',
-      connectTimeoutMs: 15_000,
-      requestTimeoutMs: 60_000,
+      connectTimeoutMs: opts.connectTimeoutMs ?? 15_000,
+      requestTimeoutMs: opts.requestTimeoutMs ?? 60_000,
     });
+    const abortClient = () => { void client.close().catch(() => {}); };
+    if (opts.signal) opts.signal.addEventListener('abort', abortClient, { once: true });
     try {
       await client.connect(new StreamableHttpTransport({
         url: currentConnection.url,
         headers: currentConnection.headers,
         openGetStream: false,
       }));
-      const listedTools = await client.listTools({ timeoutMs: 30_000 });
+      if (opts.signal?.aborted) throw new Error('Composio tool initialization was aborted.');
+      const listedTools = await client.listTools({
+        timeoutMs: opts.listTimeoutMs ?? 30_000,
+        signal: opts.signal,
+      });
       const toolMappings: Array<{ tool: McpTool; toolkitSlug: string | null }> = [];
       for (const tool of listedTools) {
         const toolkitSlug = currentConnection.toolkitSlugs.find((slug) => isComposioToolForToolkit(tool.name, slug));
@@ -93,14 +118,29 @@ export async function connectPiComposioTools(opts: {
         },
       }));
 
-      return { tools, close: () => client.close() };
+      let closed = false;
+      return {
+        tools,
+        close: async () => {
+          if (closed) return;
+          closed = true;
+          await client.close().catch(() => {});
+        },
+      };
     } catch {
       await client.close().catch(() => {});
-      if (attempt === 0) {
-        connection = await refreshComposioRuntimeConnection(opts);
+      if (attempt === 0 && !opts.signal?.aborted) {
+        try {
+          connection = await refreshConnection(opts);
+        } catch {
+          connection = null;
+        }
         if (connection) continue;
       }
+    } finally {
+      opts.signal?.removeEventListener('abort', abortClient);
     }
   }
-  throw new Error('Composio tools are temporarily unavailable. Check the Composio connection and retry.');
+  if (opts.signal?.aborted) return null;
+  throw new Error(UNAVAILABLE_MESSAGE);
 }

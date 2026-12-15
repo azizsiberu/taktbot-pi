@@ -10,7 +10,8 @@ import type { ServerConfig } from '../config.js';
 import { createDatabase, mapMessageDelegation } from '../db/index.js';
 import { messages } from '../db/schema.js';
 import { seedDefaultData } from '../db/seed.js';
-import type { AgyRunner } from '../runner/agy-runner.js';
+import type { AgentRunner } from '../runner/runner.js';
+import { MockAgentRunner } from '../runner/mock-runner.js';
 import { selectAutoRelayTargets } from '../services/dispatcher.js';
 import { personalRoomBotId } from '../services/room-policy.js';
 
@@ -57,8 +58,6 @@ function testConfig(tmpDir: string, dbPath: string): ServerConfig {
     dataDir: path.join(tmpDir, 'data'),
     dbPath,
     botsDir: path.join(tmpDir, 'bots'),
-    agyBin: 'agy',
-    agyMode: 'mock',
     printTimeout: '60s',
     authPassword: '',
     authToken: '',
@@ -69,7 +68,7 @@ function testConfig(tmpDir: string, dbPath: string): ServerConfig {
   };
 }
 
-async function waitForIdle(runner: AgyRunner): Promise<void> {
+async function waitForIdle(runner: AgentRunner): Promise<void> {
   let quiet = 0;
   for (let i = 0; i < 200; i++) {
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -81,6 +80,62 @@ async function waitForIdle(runner: AgyRunner): Promise<void> {
     }
   }
   throw new Error('Timed out waiting for bot runs to finish');
+}
+
+function scriptedMockRunner(
+  resolve: (params: { botHandle?: string; prompt: string }) => { contentMd: string; delayMs?: number }
+): MockAgentRunner {
+  return new MockAgentRunner(async (params) => {
+    const scripted = resolve({ botHandle: params.bot.handle, prompt: params.prompt });
+    if (scripted.delayMs) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, scripted.delayMs));
+    }
+    const timestamp = new Date().toISOString();
+    const conversationId = params.conversationId ?? `mock-session-${params.runId}`;
+    params.onEvent({
+      type: 'run.init',
+      runId: params.runId,
+      roomId: params.roomId,
+      botId: params.bot.id,
+      messageId: params.messageId,
+      conversationId,
+      pid: null,
+      timestamp,
+    });
+    params.onEvent({
+      type: 'message.delta',
+      runId: params.runId,
+      roomId: params.roomId,
+      messageId: params.messageId,
+      stepIndex: 0,
+      delta: scripted.contentMd,
+      timestamp: new Date().toISOString(),
+    });
+    params.onEvent({
+      type: 'run.done',
+      runId: params.runId,
+      roomId: params.roomId,
+      botId: params.bot.id,
+      messageId: params.messageId,
+      conversationId,
+      contentMd: scripted.contentMd,
+      usage: null,
+      durationSeconds: 0,
+      status: 'done',
+      timestamp: new Date().toISOString(),
+    });
+    return {
+      conversationId,
+      contentMd: scripted.contentMd,
+      thoughts: null,
+      traces: [],
+      segments: [{ id: `text_${params.runId}`, kind: 'text', stepIndex: 0, contentMd: scripted.contentMd }],
+      usage: null,
+      durationSeconds: 0,
+      status: 'done',
+      errorMessage: null,
+    };
+  });
 }
 
 function bot(partial: Partial<Bot> & Pick<Bot, 'id' | 'handle' | 'name'>): Bot {
@@ -151,8 +206,8 @@ describe('personal room policy and delegation labels', () => {
       primary: 'Message to Ops',
       secondary: 'from Coder',
     });
-    assert.equal(formatDelegationLabel(handoff, names), 'Message to Ops · from Coder');
-    assert.equal(formatDelegationLabel(result, names), 'Message from Ops · to Coder');
+    assert.equal(formatDelegationLabel(handoff, names), 'Message to Ops Â· from Coder');
+    assert.equal(formatDelegationLabel(result, names), 'Message from Ops Â· to Coder');
     assert.equal(
       mapMessageDelegation({
         delegationKind: null,
@@ -367,7 +422,16 @@ describe('personal chat isolation and delegation markers', () => {
     const dbPath = path.join(tmpDir, 'data', 'takt.db');
     const { db, sqlite } = createDatabase(dbPath);
     seedDefaultData(db, path.join(tmpDir, 'bots'));
-    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+    const runnerOverride = scriptedMockRunner(({ botHandle, prompt }) => {
+      if (botHandle === '@coder' && /kolaborasi dan handoff review deploy/i.test(prompt)) {
+        return { contentMd: 'Deployment reviewed. @ops please verify container memory limits and healthchecks.' };
+      }
+      if (botHandle === '@ops') {
+        return { contentMd: 'Verified deployment container guardrails.' };
+      }
+      return { contentMd: 'Mock runner completed the request.' };
+    });
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db, runnerOverride });
 
     try {
       const createCoder = await app.request('/api/bots', {
@@ -662,10 +726,10 @@ describe('personal chat isolation and delegation markers', () => {
       assert.ok(delegatedResult, 'delegate result should be Message from the worker');
 
       const exported = await (await app.request(`/api/rooms/${group.id}/export`)).text();
-      assert.match(exported, /Message to Ops · from Coder/);
-      assert.match(exported, /Message from Ops · to Coder/);
-      assert.match(exported, /Message to Ops · from Chief of Staff/);
-      assert.match(exported, /Message from Ops · to Chief of Staff/);
+      assert.match(exported, /Message to Ops Â· from Coder/);
+      assert.match(exported, /Message from Ops Â· to Coder/);
+      assert.match(exported, /Message to Ops Â· from Chief of Staff/);
+      assert.match(exported, /Message from Ops Â· to Chief of Staff/);
 
       db.insert(messages)
         .values({
@@ -711,7 +775,7 @@ describe('personal chat isolation and delegation markers', () => {
     const dbPath = path.join(tmpDir, 'data', 'takt.db');
     const { db, sqlite } = createDatabase(dbPath);
     seedDefaultData(db, path.join(tmpDir, 'bots'));
-    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db, runnerOverride: new MockAgentRunner() });
 
     try {
       const createCoder = await app.request('/api/bots', {
@@ -808,7 +872,7 @@ describe('personal chat isolation and delegation markers', () => {
     const dbPath = path.join(tmpDir, 'data', 'takt.db');
     const { db, sqlite } = createDatabase(dbPath);
     seedDefaultData(db, path.join(tmpDir, 'bots'));
-    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db, runnerOverride: new MockAgentRunner() });
 
     try {
       const before = sqlite
@@ -868,7 +932,12 @@ describe('personal chat isolation and delegation markers', () => {
     const dbPath = path.join(tmpDir, 'data', 'takt.db');
     const { db, sqlite } = createDatabase(dbPath);
     seedDefaultData(db, path.join(tmpDir, 'bots'));
-    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+    const runnerOverride = scriptedMockRunner(({ prompt }) =>
+      /slow-test/i.test(prompt)
+        ? { contentMd: 'Completed slow test run cleanly.', delayMs: 1200 }
+        : { contentMd: 'Mock runner completed the request.' }
+    );
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db, runnerOverride });
 
     try {
       const groupRes = await app.request('/api/rooms', {
@@ -940,7 +1009,7 @@ describe('personal chat isolation and delegation markers', () => {
     const dbPath = path.join(tmpDir, 'data', 'takt.db');
     const { db, sqlite } = createDatabase(dbPath);
     seedDefaultData(db, path.join(tmpDir, 'bots'));
-    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db, runnerOverride: new MockAgentRunner() });
 
     try {
       const createCoder = await app.request('/api/bots', {

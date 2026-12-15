@@ -13,7 +13,9 @@
     "build": "npm --workspace @takt/shared run build && npm --workspace @takt/server run build && npm --workspace @takt/web run build",
     "typecheck": "npm --workspace @takt/shared run build && npm --workspace @takt/shared run typecheck && npm --workspace @takt/server run typecheck && npm --workspace @takt/web run typecheck",
     "test": "npm --workspace @takt/shared run build && npm --workspace @takt/server run test",
-    "start": "npm --workspace @takt/server run start"
+    "start": "npm --workspace @takt/server run start",
+    "backup": "npm --workspace @takt/server run build && node apps/server/dist/backup-cli.js backup",
+    "restore": "node apps/server/dist/backup-cli.js restore"
   },
   "engines": {
     "node": ">=22.19.0"

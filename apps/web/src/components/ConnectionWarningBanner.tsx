@@ -55,37 +55,24 @@ export function ConnectionWarningBanner({
     );
   }
 
-  // 2. Real agy CLI is connected and healthy -> no warning needed
-  if (health.agyAvailable && health.agyMode === 'cli') {
+  // 2. Pi runtime is healthy and at least one provider is connected -> no warning needed.
+  if (health.agentAvailable && health.providersConnected > 0) {
     return null;
   }
 
-  // 3. Strict CLI mode selected, but agy CLI is NOT reachable
-  const isStrictError = health.agyMode === 'cli' && !health.agyAvailable;
-  const isExplicitMock = health.agyRequestedMode === 'mock';
-  const isSsh = health.agyTransport === 'ssh';
-
-  const title = isStrictError
-    ? `agy CLI disconnected (${health.agyTargetLabel})`
-    : isExplicitMock
-      ? 'Simulator Mode active — not the real agy CLI'
-      : isSsh
-        ? `agy CLI on remote server disconnected (${health.agyTargetLabel})`
-        : 'agy CLI not detected on this machine — running in Simulator Mode';
-
-  const description = isStrictError
-    ? isSsh
-      ? 'SSH connection to the remote server failed or the agy binary is not installed. Bot messages will fail until the connection is fixed.'
-      : 'The agy binary was not found on this machine. Install and sign in to agy CLI first, or update connection settings.'
-    : isExplicitMock
-      ? 'All bot replies are currently locally simulated. Switch to Strict CLI or Auto mode to use your real agy account.'
-      : 'Bot replies are currently locally simulated (mock), not the real Antigravity AI. Install and sign in to agy CLI on this machine or configure a server connection.';
+  const runtimeUnavailable = !health.agentAvailable;
+  const title = runtimeUnavailable
+    ? 'Pi runtime is unavailable'
+    : 'No AI provider connected';
+  const description = runtimeUnavailable
+    ? 'The Takt server cannot initialize the Pi Agent runtime. Check the server logs and restart Takt.'
+    : 'Open Provider Connections to add an API key or sign in with OAuth for at least one model provider before messaging bots.';
 
   return (
     <div
       role="alert"
       className={`mx-3 mb-2 flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 sm:mx-5 ${
-        isStrictError
+        runtimeUnavailable
           ? 'border-[rgba(234,67,53,0.38)] bg-[rgba(234,67,53,0.1)]'
           : 'border-[rgba(251,188,4,0.34)] bg-[rgba(251,188,4,0.08)]'
       }`}
@@ -93,15 +80,15 @@ export function ConnectionWarningBanner({
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <AlertTriangle
           className={`mt-0.5 h-4 w-4 shrink-0 ${
-            isStrictError ? 'text-[#F28B82]' : 'text-[#FDD663]'
+            runtimeUnavailable ? 'text-[#F28B82]' : 'text-[#FDD663]'
           }`}
           strokeWidth={1.7}
         />
         <div className="min-w-0 text-[12.5px] leading-[1.45]">
-          <div className={`font-semibold ${isStrictError ? 'text-[#FAD2CF]' : 'text-[#FDE69E]'}`}>
+          <div className={`font-semibold ${runtimeUnavailable ? 'text-[#FAD2CF]' : 'text-[#FDE69E]'}`}>
             {title}
           </div>
-          <p className={isStrictError ? 'text-[#E6A7A1]' : 'text-[#D6C48D]'}>{description}</p>
+          <p className={runtimeUnavailable ? 'text-[#E6A7A1]' : 'text-[#D6C48D]'}>{description}</p>
         </div>
       </div>
 
@@ -111,26 +98,26 @@ export function ConnectionWarningBanner({
           disabled={rechecking}
           onClick={onRecheck}
           className={`inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[12px] font-medium transition-colors disabled:opacity-50 ${
-            isStrictError
+            runtimeUnavailable
               ? 'border-[rgba(242,139,130,0.35)] bg-black/20 text-[#FAD2CF] hover:bg-black/35'
               : 'border-[rgba(253,214,99,0.3)] bg-black/20 text-[#FDE69E] hover:bg-black/35'
           }`}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${rechecking ? 'animate-spin' : ''}`} strokeWidth={1.7} />
-          <span>{rechecking ? 'Checking…' : 'Recheck'}</span>
+          <span>{rechecking ? 'Checking...' : 'Recheck'}</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenConnection}
           className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12px] font-medium transition-colors ${
-            isStrictError
+            runtimeUnavailable
               ? 'bg-[#EA4335] text-white hover:bg-[#F0574A]'
               : 'bg-[#FBBC04] text-[#111111] hover:bg-[#FCC934]'
           }`}
         >
           <PlugZap className="h-3.5 w-3.5" strokeWidth={1.8} />
-          <span>{isStrictError ? 'Fix Connection' : 'Configure Connection'}</span>
+          <span>{runtimeUnavailable ? 'Check Runtime' : 'Open Providers'}</span>
         </button>
       </div>
     </div>

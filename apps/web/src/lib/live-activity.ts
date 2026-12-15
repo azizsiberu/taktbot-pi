@@ -15,7 +15,7 @@ function shortenTargetPath(rawPath: string): string {
   const normalized = rawPath.replace(/\\/g, '/').trim();
   if (!normalized) return 'file';
 
-  // Detect internal Antigravity lazy MCP schema reads like `.../mcp/takt-tasks/takt_delegate_task.json`
+  // Detect internal lazy MCP schema reads like `.../mcp/takt-tasks/takt_delegate_task.json`
   const mcpSchemaMatch = /\/mcp\/[^/]+\/([^/]+)\.json$/i.exec(normalized);
   if (mcpSchemaMatch) {
     return `${mcpSchemaMatch[1]} tool schema`;
@@ -35,7 +35,7 @@ export function describeToolTraceActivity(trace: ToolTraceItem): string {
   const params = trace.parameters ?? {};
   const rawName = trace.toolName || 'tool';
 
-  // 1. Direct focus / summary overrides from agy tools
+  // 1. Direct focus / summary overrides from agent tools
   if (rawName === 'update_focus' && typeof params.focus === 'string' && params.focus.trim()) {
     return params.focus.trim();
   }
@@ -167,7 +167,7 @@ export function extractLiveThoughtSnippet(thoughts: string | null | undefined): 
     .filter((l) => l.length >= 6);
   if (lines.length === 0) return null;
   const last = lines[lines.length - 1];
-  return last.length > 68 ? `${last.slice(0, 65).trimEnd()}…` : last;
+  return last.length > 68 ? `${last.slice(0, 65).trimEnd()}â€¦` : last;
 }
 
 export function describeMessageLiveActivity(opts: {

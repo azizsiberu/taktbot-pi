@@ -9,7 +9,8 @@ import type { ServerConfig } from '../config.js';
 import { createDatabase } from '../db/index.js';
 import { messages, tasks } from '../db/schema.js';
 import { seedDefaultData } from '../db/seed.js';
-import type { RunExecutionParams, RunExecutionResult } from '../runner/agy-runner.js';
+import type { RunExecutionParams, RunExecutionResult } from '../runner/runner.js';
+import { MockAgentRunner } from '../runner/mock-runner.js';
 
 const result = (status: RunExecutionResult['status'] = 'done'): RunExecutionResult => ({
   conversationId: null, contentMd: status === 'done' ? 'Finished the requested deliverable.' : '',
@@ -33,11 +34,11 @@ for (const outcome of ['done', 'error', 'canceled', 'throw', 'self'] as const) {
     seedDefaultData(db, path.join(dir, 'bots'));
     const config: ServerConfig = {
       port: 0, host: '127.0.0.1', nodeEnv: 'test', dataDir: path.join(dir, 'data'), dbPath,
-      botsDir: path.join(dir, 'bots'), agyBin: 'agy', agyMode: 'mock', printTimeout: '60s',
+      botsDir: path.join(dir, 'bots'), printTimeout: '60s',
       authPassword: '', authToken: '', disableAuth: true, sessionSecret: 'test-secret',
       internalToken: 'test-internal', webDistDir: path.join(dir, 'no-dist'),
     };
-    const { app, runner, dispatcher, queue } = createTaktApp({ config, db });
+    const { app, runner, dispatcher, queue } = createTaktApp({ config, db, runnerOverride: new MockAgentRunner() });
     const calls: RunExecutionParams[] = [];
     const sourceRoomId = outcome === 'done' || outcome === 'self' ? 'room_hq' : 'room_dm_chief';
     let finishSource!: () => void;

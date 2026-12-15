@@ -4,7 +4,7 @@
  *
  * Attached automatically to `@chief` (Chief of Staff) via `.agents/mcp_config.json`.
  * Lets @chief create/update bots, install skills (library, custom, or URL),
- * install agy plugins & MCP servers, create rooms, and delegate commands to peer bots.
+ * install skills, create rooms, and delegate commands to peer bots.
  */
 import readline from 'node:readline';
 
@@ -141,7 +141,9 @@ const TOOLS = [
           enum: ['read-only', 'workspace', 'sandbox', 'full'],
           description: 'Tool permission policy for the new bot',
         },
-        model: { type: 'string', description: 'Optional agy model slug override' },
+        model: { type: 'string' },
+        providerId: { type: 'string', description: 'Optional Pi provider ID' },
+        modelId: { type: 'string', description: 'Optional Pi model ID' },
         systemRules: { type: 'string', description: 'Detailed persona rules written to .agents/rules/persona.md' },
       },
       required: ['handle', 'name'],
@@ -176,38 +178,6 @@ const TOOLS = [
         url: { type: 'string', description: 'Optional raw SKILL.md or GitHub blob URL to import directly' },
       },
       required: ['bot'],
-    },
-  },
-  {
-    name: 'takt_list_plugins',
-    description: 'List installed global agy plugins/MCP (like Notion, Gmail, Drive) and available official catalog items.',
-    inputSchema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'takt_install_plugin',
-    description: 'Install a global agy plugin/MCP (for example gmail@antigravity-plugins-official, gdrive@antigravity-plugins-official, gdocs@antigravity-plugins-official, gsheets@antigravity-plugins-official, gcalendar@antigravity-plugins-official, notion@antigravity-plugins-partners).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        target: { type: 'string', description: 'Plugin target string, e.g. gmail@antigravity-plugins-official' },
-      },
-      required: ['target'],
-    },
-  },
-  {
-    name: 'takt_configure_mcp',
-    description: 'Add or update a per-bot MCP server in that bot workspace (.agents/mcp_config.json).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        bot: { type: 'string', description: 'Target bot handle (e.g. @coder) or bot ID' },
-        name: { type: 'string', description: 'MCP server identifier (e.g. github, postgres)' },
-        transport: { type: 'string', enum: ['stdio', 'http'] },
-        command: { type: 'string', description: 'Executable command for stdio transport (e.g. npx)' },
-        args: { type: 'array', items: { type: 'string' }, description: 'Arguments for stdio transport' },
-        url: { type: 'string', description: 'Streamable HTTP URL for http transport' },
-      },
-      required: ['bot', 'name', 'transport'],
     },
   },
   {
@@ -358,6 +328,8 @@ async function executeTool(name, args = {}) {
       if (args.name !== undefined) patch.name = args.name;
       if (args.tagline !== undefined) patch.tagline = args.tagline;
       if (args.model !== undefined) patch.model = args.model || null;
+      if (args.providerId !== undefined) patch.providerId = args.providerId || null;
+      if (args.modelId !== undefined) patch.modelId = args.modelId || null;
       if (args.permissionMode !== undefined) patch.permissionMode = args.permissionMode;
       if (args.systemRules !== undefined) patch.systemRules = args.systemRules;
       return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}`, {
@@ -380,31 +352,6 @@ async function executeTool(name, args = {}) {
           name: args.name,
           description: args.description || '',
           content: args.content,
-        }),
-      });
-    }
-
-    case 'takt_list_plugins': {
-      return await apiFetch('/api/plugins');
-    }
-
-    case 'takt_install_plugin': {
-      return await apiFetch('/api/plugins/install', {
-        method: 'POST',
-        body: JSON.stringify({ target: args.target }),
-      });
-    }
-
-    case 'takt_configure_mcp': {
-      const target = await resolveBotId(args.bot);
-      return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}/mcp`, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: args.name,
-          transport: args.transport || 'stdio',
-          command: args.command,
-          args: args.args,
-          url: args.url,
         }),
       });
     }

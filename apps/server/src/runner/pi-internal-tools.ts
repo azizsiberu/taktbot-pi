@@ -15,6 +15,9 @@ export interface PiInternalToolContext {
   apiUrl: string;
   internalToken: string;
   extraEnv?: Record<string, string>;
+  signal?: AbortSignal;
+  /** Optional observability hook used by lifecycle tests to track spawned MCP child processes. */
+  onTransportStarted?: (pid: number) => void;
 }
 
 export interface PiInternalMcpServerSpec {
@@ -25,6 +28,7 @@ export interface PiInternalMcpServerSpec {
 
 export interface PiInternalToolBridge {
   tools: ToolDefinition[];
+  pids: number[];
   close(): Promise<void>;
 }
 
@@ -106,9 +110,17 @@ export function createPiToolDefinitions(
 
 export async function connectPiInternalTools(context: PiInternalToolContext): Promise<PiInternalToolBridge> {
   const clients: McpClient[] = [];
+  const transportPids = new Map<McpClient, number | undefined>();
   const connections: Array<{ name: string; client: McpClient; tools: McpTool[] }> = [];
+  let closed = false;
+  const closeAll = async () => {
+    if (closed) return;
+    closed = true;
+    await Promise.allSettled(clients.map((client) => client.close()));
+  };
   try {
     for (const server of buildPiInternalMcpServerSpecs(context)) {
+      if (context.signal?.aborted) throw new Error('Takt tools initialization was aborted.');
       const client = new McpClient({ name: 'Takt Pi Runtime', version: '0.1.0' });
       clients.push(client);
       const transport = new StdioTransport({
@@ -119,17 +131,26 @@ export async function connectPiInternalTools(context: PiInternalToolContext): Pr
         inheritEnv: false,
         stderr: 'pipe',
       });
-      await client.connect(transport);
-      connections.push({ name: server.name, client, tools: await client.listTools() });
+      const abortClient = () => { void client.close().catch(() => {}); };
+      if (context.signal) context.signal.addEventListener('abort', abortClient, { once: true });
+      try {
+        await client.connect(transport);
+        transportPids.set(client, transport.pid);
+        if (transport.pid) context.onTransportStarted?.(transport.pid);
+        if (context.signal?.aborted) throw new Error('Takt tools initialization was aborted.');
+        const tools = await client.listTools(context.signal ? { signal: context.signal } : undefined);
+        connections.push({ name: server.name, client, tools });
+      } finally {
+        context.signal?.removeEventListener('abort', abortClient);
+      }
     }
     return {
       tools: createPiToolDefinitions(connections),
-      async close() {
-        await Promise.allSettled(clients.map((client) => client.close()));
-      },
+      pids: Array.from(transportPids.values()).filter((pid): pid is number => typeof pid === 'number' && pid > 0),
+      close: closeAll,
     };
   } catch (error) {
-    await Promise.allSettled(clients.map((client) => client.close()));
+    await closeAll();
     throw error;
   }
 }

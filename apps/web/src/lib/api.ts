@@ -1,8 +1,5 @@
 import type {
   ActiveRunInfo,
-  AgyConnectionResponse,
-  AgyModelOption,
-  AgyPlugin,
   AppBranding,
   AuthStatusResponse,
   AuthUser,
@@ -26,10 +23,8 @@ import type {
   MemorySearchResult,
   Message,
   MessageAttachment,
-  ModelsResponse,
   PiModelOption,
   PiProviderOption,
-  PluginsResponse,
   Room,
   Routine,
   SecretRequest,
@@ -37,7 +32,6 @@ import type {
   SendMessageInput,
   SendMessageResponse,
   TaktSseEvent,
-  UpdateAgyConnectionInput,
   UpdateAppBrandingInput,
   UpdateBotInput,
   UpdateMemoryInput,
@@ -81,7 +75,6 @@ export const api = {
     name: string;
     username: string;
     password: string;
-    connection?: UpdateAgyConnectionInput;
     composioApiKey?: string;
   }) =>
     request<{
@@ -198,21 +191,6 @@ export const api = {
     }
     return res.json() as Promise<AppBranding>;
   },
-
-  getConnection: (refresh = false) =>
-    request<AgyConnectionResponse>(`/api/connection${refresh ? '?refresh=1' : ''}`),
-
-  updateConnection: (input: UpdateAgyConnectionInput) =>
-    request<AgyConnectionResponse>('/api/connection', {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }),
-
-  testConnection: (input?: UpdateAgyConnectionInput) =>
-    request<AgyConnectionResponse>('/api/connection/test', {
-      method: 'POST',
-      body: JSON.stringify(input ?? {}),
-    }),
 
   getBots: () => request<{ bots: Bot[] }>('/api/bots'),
 
@@ -424,96 +402,6 @@ export const api = {
       `/api/runs/${encodeURIComponent(runId)}/cancel`,
       { method: 'POST' }
     ),
-
-  getPlugins: () => request<PluginsResponse>('/api/plugins'),
-
-  installPlugin: (target: string) =>
-    request<{ installed: boolean; target: string; output: string; plugins: AgyPlugin[] }>(
-      '/api/plugins/install',
-      {
-        method: 'POST',
-        body: JSON.stringify({ target }),
-      }
-    ),
-
-  enablePlugin: (name: string) =>
-    request<{ enabled: boolean; name: string; plugins: AgyPlugin[] }>(
-      `/api/plugins/${encodeURIComponent(name)}/enable`,
-      { method: 'POST' }
-    ),
-
-  disablePlugin: (name: string) =>
-    request<{ disabled: boolean; name: string; plugins: AgyPlugin[] }>(
-      `/api/plugins/${encodeURIComponent(name)}/disable`,
-      { method: 'POST' }
-    ),
-
-  uninstallPlugin: (name: string) =>
-    request<{ deleted: boolean; name: string; plugins: AgyPlugin[] }>(
-      `/api/plugins/${encodeURIComponent(name)}`,
-      { method: 'DELETE' }
-    ),
-
-  startPluginOAuth: (name: string, input?: { redirectUri?: string; serverUrl?: string }) =>
-    request<{ authUrl: string; state: string; serverUrl: string; manualCallback?: boolean }>(
-      `/api/plugins/${encodeURIComponent(name)}/oauth/start`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input ?? {}),
-      }
-    ),
-
-  completePluginOAuth: (input: { callbackUrl: string }) =>
-    request<{
-      ok: boolean;
-      pluginName: string;
-      coveredPlugins: string[];
-      toolCount: number | null;
-      accountLabel: string | null;
-      plugins: AgyPlugin[];
-    }>('/api/plugins/oauth/complete', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-
-  connectPlugin: (
-    name: string,
-    input: {
-      method: 'stdio_token' | 'bearer' | 'variables';
-      token?: string;
-      serverUrl?: string;
-      variables?: Record<string, string>;
-    }
-  ) =>
-    request<{
-      connected: boolean;
-      accountLabel: string | null;
-      toolCount: number | null;
-      plugins: AgyPlugin[];
-    }>(`/api/plugins/${encodeURIComponent(name)}/connect`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-
-  testPluginConnection: (name: string) =>
-    request<{
-      ok: boolean;
-      toolCount: number | null;
-      accountLabel: string | null;
-      error?: string;
-      plugins: AgyPlugin[];
-    }>(`/api/plugins/${encodeURIComponent(name)}/test`, {
-      method: 'POST',
-    }),
-
-  disconnectPlugin: (name: string) =>
-    request<{ disconnected: boolean; name: string; plugins: AgyPlugin[] }>(
-      `/api/plugins/${encodeURIComponent(name)}/connection`,
-      { method: 'DELETE' }
-    ),
-
-  getModels: (refresh = false) =>
-    request<ModelsResponse>(`/api/models${refresh ? '?refresh=1' : ''}`),
 
   getUsage: (refresh = false) =>
     request<UsageResponse>(`/api/usage${refresh ? '?refresh=1' : ''}`),
