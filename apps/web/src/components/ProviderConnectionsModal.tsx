@@ -89,9 +89,14 @@ const CUSTOM_API_TYPES: Array<{
   },
 ];
 
-function endpointDescription(method: PiAuthMethod): string {
-  return method.type === 'oauth' ? 'Sign-in' : 'API key';
-}
+const PRIMARY_BUTTON =
+  'inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#0099FF] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#1AA6FF] disabled:opacity-50';
+const SECONDARY_BUTTON =
+  'inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-transparent px-4 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50';
+const QUIET_BUTTON =
+  'inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50';
+const FIELD_CLASS =
+  'h-11 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-[14px] text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-4 focus:ring-[#0099FF]/15';
 
 export function ProviderConnectionsModal({ onClose, onProvidersChanged }: ProviderConnectionsModalProps) {
   const [providers, setProviders] = useState<PiProviderOption[]>([]);
@@ -361,7 +366,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     }
   };
 
-  const renderProviderCard = (provider: PiProviderOption) => {
+  const renderProviderRow = (provider: PiProviderOption) => {
     const meta = getProviderVisualMeta(provider);
     const workingHere = working === provider.id;
     const sortedMethods = [...provider.authMethods].sort((a, b) => {
@@ -369,14 +374,15 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
       return a.type === 'oauth' ? -1 : 1;
     });
     const hasOauth = sortedMethods.some((method) => method.type === 'oauth');
+
     return (
       <article
         key={provider.id}
-        className="flex min-h-[138px] flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+        className="flex flex-col gap-3.5 px-4 py-4 transition-colors hover:bg-[var(--bg-hover)] sm:flex-row sm:items-center sm:gap-4 sm:px-5 sm:py-4"
       >
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-[12px] font-semibold tracking-wide"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border text-[14px] font-semibold tracking-wide"
             style={{
               backgroundColor: `${meta.color}1F`,
               borderColor: `${meta.color}55`,
@@ -384,90 +390,83 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
             }}
             aria-hidden="true"
           >
-            {provider.custom ? <Cloud className="h-[18px] w-[18px]" strokeWidth={1.8} /> : getProviderInitials(provider)}
+            {provider.custom ? <Cloud className="h-5 w-5" strokeWidth={1.8} /> : getProviderInitials(provider)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">{provider.name}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="truncate text-[15px] font-semibold leading-6 text-[var(--text-primary)]">{provider.name}</h3>
               {provider.custom && (
-                <span className="rounded-full border border-[#0099FF]/25 bg-[#0099FF]/10 px-1.5 py-0.5 text-[9.5px] font-medium text-[#8FD3FF]">
+                <span className="rounded-full border border-[#0099FF]/25 bg-[#0099FF]/10 px-2 py-0.5 text-[11.5px] font-medium text-[#8FD3FF]">
                   Custom
                 </span>
               )}
               {provider.connected && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11.5px] font-medium text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Connected
                 </span>
               )}
             </div>
-            <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--text-muted)]">{meta.description}</p>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">{meta.description}</p>
           </div>
         </div>
 
-        {provider.connected ? (
-          <div className="mt-auto flex flex-wrap items-center gap-2">
-            {provider.custom && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 pl-[58px] sm:justify-end sm:pl-0">
+          {provider.connected ? (
+            <>
+              {provider.custom && (
+                <button
+                  type="button"
+                  onClick={() => openEditCustomEndpoint(provider)}
+                  disabled={working !== null}
+                  className={SECONDARY_BUTTON}
+                >
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  Edit
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => openEditCustomEndpoint(provider)}
+                onClick={() => void disconnect(provider)}
                 disabled={working !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                className={`${SECONDARY_BUTTON} hover:border-red-400/30 hover:text-red-300`}
               >
-                <Pencil className="h-3.5 w-3.5" strokeWidth={1.7} />
-                Edit
+                {workingHere ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : provider.custom ? (
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+                ) : (
+                  <Unplug className="h-3.5 w-3.5" strokeWidth={1.8} />
+                )}
+                {provider.custom ? 'Remove' : 'Disconnect'}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void disconnect(provider)}
-              disabled={working !== null}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-red-400/30 hover:text-red-300 disabled:opacity-50"
-            >
-              {workingHere ? (
-                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-              ) : provider.custom ? (
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} />
-              ) : (
-                <Unplug className="h-3.5 w-3.5" strokeWidth={1.7} />
-              )}
-              {provider.custom ? 'Remove' : 'Disconnect'}
-            </button>
-          </div>
-        ) : sortedMethods.length > 0 ? (
-          <div className="mt-auto flex flex-wrap gap-1.5">
-            {sortedMethods.map((method) => {
-              const primary = method.type === 'oauth' || !hasOauth;
-              return (
-                <button
-                  key={method.type}
-                  type="button"
-                  onClick={() => void startLogin(provider, method)}
-                  disabled={flowBusy}
-                  title={endpointDescription(method)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition-colors disabled:opacity-50 ${
-                    primary
-                      ? 'bg-[#0099FF] text-white hover:bg-[#168FE0]'
-                      : 'border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {workingHere ? (
-                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                  ) : method.type === 'oauth' ? (
-                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  ) : (
-                    <KeyRound className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  )}
-                  {authMethodButtonLabel(provider, method)}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="mt-auto pt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
-            Needs cloud credentials or a compatible custom endpoint.
-          </p>
-        )}
+            </>
+          ) : sortedMethods.length > 0 ? (
+            sortedMethods.map((method) => (
+              <button
+                key={method.type}
+                type="button"
+                onClick={() => void startLogin(provider, method)}
+                disabled={flowBusy}
+                title={method.type === 'oauth' ? 'Sign in with your account' : 'Connect with an API key'}
+                className={method.type === 'oauth' || !hasOauth ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+              >
+                {workingHere ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : method.type === 'oauth' ? (
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.9} />
+                ) : (
+                  <KeyRound className="h-3.5 w-3.5" strokeWidth={1.9} />
+                )}
+                {authMethodButtonLabel(provider, method)}
+              </button>
+            ))
+          ) : (
+            <span className="text-[13px] leading-relaxed text-[var(--text-muted)]">
+              Needs cloud credentials or a custom endpoint.
+            </span>
+          )}
+        </div>
       </article>
     );
   };
@@ -477,37 +476,33 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
       role="dialog"
       aria-modal="true"
       aria-labelledby="provider-connections-title"
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[var(--overlay-backdrop)] p-3 sm:p-4"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-[var(--overlay-backdrop)] p-3 sm:p-5"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !customSaving) onClose(); }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-[720px] flex-col overflow-hidden rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl">
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-5">
+      <div className="flex max-h-[90dvh] w-full max-w-[780px] flex-col overflow-hidden rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl">
+        <header className="flex items-start justify-between gap-4 px-5 py-5 sm:px-7 sm:py-6">
           <div className="flex min-w-0 items-center gap-3">
-            {customFormOpen ? (
+            {customFormOpen && (
               <button
                 type="button"
                 onClick={closeCustomForm}
                 disabled={customSaving}
                 aria-label="Back to providers"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-[18px] w-[18px]" />
               </button>
-            ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#0099FF]/25 bg-[#0099FF]/10 text-[#0099FF]">
-                <Cloud className="h-4 w-4" strokeWidth={1.9} />
-              </div>
             )}
             <div className="min-w-0">
-              <h2 id="provider-connections-title" className="text-[16px] font-semibold text-[var(--text-primary)]">
+              <h2 id="provider-connections-title" className="text-[21px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text-primary)]">
                 {customFormOpen
                   ? editingCustomId ? 'Edit custom endpoint' : 'Add a custom endpoint'
                   : 'Connect your AI'}
               </h2>
-              <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--text-muted)]">
+              <p className="mt-1.5 max-w-[560px] text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
                 {customFormOpen
                   ? 'Use your own API URL and key from any supported service.'
-                  : 'Pick a provider or connect any compatible endpoint. Your keys stay encrypted here.'}
+                  : 'Pick a provider or connect any compatible endpoint. Your keys stay encrypted on this server.'}
               </p>
             </div>
           </div>
@@ -516,24 +511,24 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
             onClick={onClose}
             disabled={customSaving}
             aria-label="Close"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-white/5 hover:text-[var(--text-primary)] disabled:opacity-50"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
-            <X className="h-4 w-4" />
+            <X className="h-[18px] w-[18px]" />
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-[var(--border-hairline)] px-5 py-5 sm:px-7 sm:py-6">
           {customFormOpen ? (
-            <form onSubmit={(event) => void submitCustomEndpoint(event)} className="space-y-4">
-              <div className="flex items-start gap-2.5 rounded-xl border border-[#0099FF]/20 bg-[#0099FF]/5 px-3.5 py-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#7CC8FF]" strokeWidth={1.8} />
+            <form onSubmit={(event) => void submitCustomEndpoint(event)} className="mx-auto max-w-[640px] space-y-5">
+              <div className="flex items-start gap-3 rounded-2xl border border-[#0099FF]/20 bg-[#0099FF]/5 px-4 py-3.5 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                <ShieldCheck className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#7CC8FF]" strokeWidth={1.8} />
                 <p>
                   Works with OpenAI-compatible services and other API formats. Your API key is encrypted and never shown again after saving.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="custom-endpoint-name" className="mb-1.5 block text-[12.5px] font-medium text-[var(--text-primary)]">
+                <label htmlFor="custom-endpoint-name" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
                   Connection name
                 </label>
                 <input
@@ -543,29 +538,29 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                   onChange={(event) => setCustomName(event.target.value)}
                   placeholder="e.g. My OpenRouter or Local AI"
                   autoFocus
-                  className="h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-[13px] text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/15"
+                  className={FIELD_CLASS}
                 />
               </div>
 
               <div>
-                <label htmlFor="custom-endpoint-format" className="mb-1.5 block text-[12.5px] font-medium text-[var(--text-primary)]">
+                <label htmlFor="custom-endpoint-format" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
                   API format
                 </label>
                 <select
                   id="custom-endpoint-format"
                   value={customApiType}
                   onChange={(event) => setCustomApiType(event.target.value as PiCustomApiType)}
-                  className="h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-[13px] text-[var(--text-primary)] outline-none transition-colors focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/15"
+                  className={FIELD_CLASS}
                 >
                   {CUSTOM_API_TYPES.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
                 </select>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">{selectedCustomType.description}</p>
+                <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">{selectedCustomType.description}</p>
               </div>
 
               <div>
-                <label htmlFor="custom-endpoint-url" className="mb-1.5 block text-[12.5px] font-medium text-[var(--text-primary)]">
+                <label htmlFor="custom-endpoint-url" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
                   Endpoint URL
                 </label>
                 <input
@@ -576,15 +571,15 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                   placeholder={selectedCustomType.placeholder}
                   autoComplete="off"
                   spellCheck={false}
-                  className="h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 font-mono-tabular text-[12.5px] text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/15"
+                  className={FIELD_CLASS}
                 />
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                   Use the base URL from your provider&apos;s documentation.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="custom-endpoint-key" className="mb-1.5 block text-[12.5px] font-medium text-[var(--text-primary)]">
+                <label htmlFor="custom-endpoint-key" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
                   API key
                 </label>
                 <div className="relative">
@@ -596,25 +591,25 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                     placeholder={editingCustomId ? 'Leave blank to keep the saved key' : 'Paste your API key'}
                     autoComplete="new-password"
                     spellCheck={false}
-                    className="h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 pr-10 font-mono-tabular text-[12.5px] text-[var(--text-primary)] outline-none transition-colors placeholder:font-sans placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/15"
+                    className={`${FIELD_CLASS} pr-11`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowCustomApiKey((visible) => !visible)}
                     aria-label={showCustomApiKey ? 'Hide API key' : 'Show API key'}
-                    className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-primary)]"
+                    className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   >
-                    {showCustomApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showCustomApiKey ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
                   </button>
                 </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                   Stored encrypted on this server. Leave blank for local servers that do not need a key.
                   {editingCustomId ? ' Leave blank while editing to keep the current key.' : ''}
                 </p>
               </div>
 
               <div>
-                <label htmlFor="custom-endpoint-models" className="mb-1.5 block text-[12.5px] font-medium text-[var(--text-primary)]">
+                <label htmlFor="custom-endpoint-models" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
                   Models
                 </label>
                 <textarea
@@ -624,32 +619,27 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                   onChange={(event) => setCustomModels(event.target.value)}
                   placeholder="gpt-4o-mini, gpt-4.1"
                   spellCheck={false}
-                  className="w-full resize-y rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2.5 font-mono-tabular text-[12.5px] leading-relaxed text-[var(--text-primary)] outline-none transition-colors placeholder:font-sans placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/15"
+                  className="w-full resize-y rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-3 text-[14px] leading-relaxed text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-4 focus:ring-[#0099FF]/15"
                 />
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                   Enter the exact model IDs your provider expects, separated by commas or new lines.
                 </p>
               </div>
 
               {customFormError && (
-                <div role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-red-300">
+                <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-[13.5px] leading-relaxed text-red-300">
                   {customFormError}
                 </div>
               )}
 
-              <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={closeCustomForm}
-                  disabled={customSaving}
-                  className="rounded-xl border border-[var(--border-hairline)] px-4 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
-                >
+              <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={closeCustomForm} disabled={customSaving} className={SECONDARY_BUTTON}>
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={customSaving || !customName.trim() || !customBaseUrl.trim() || !customModels.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0099FF] px-4 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#168FE0] disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-[#0099FF] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#1AA6FF] disabled:opacity-50"
                 >
                   {customSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}
                   {customSaving ? 'Saving…' : editingCustomId ? 'Save changes' : 'Connect endpoint'}
@@ -659,36 +649,36 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
           ) : (
             <>
               {error && (
-                <div role="alert" className="mb-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-red-300">
+                <div role="alert" className="mb-4 rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-[13.5px] leading-relaxed text-red-300">
                   {error}
                 </div>
               )}
               {notice && (
-                <div role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-[12px] text-emerald-300">
-                  <Check className="h-4 w-4 shrink-0" />
+                <div role="status" className="mb-4 flex items-center gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-[13.5px] text-emerald-300">
+                  <Check className="h-[18px] w-[18px] shrink-0" />
                   {notice}
                 </div>
               )}
 
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-col gap-2.5 sm:flex-row">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" strokeWidth={1.8} />
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[var(--text-secondary)]" strokeWidth={1.8} />
                   <input
                     type="search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Search providers (OpenAI, Claude, Gemini…)"
                     aria-label="Search providers"
-                    className="h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-9 pr-9 text-[12.5px] text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/15"
+                    className="h-11 w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] pl-11 pr-11 text-[14px] text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-4 focus:ring-[#0099FF]/15"
                   />
                   {query && (
                     <button
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Clear search"
-                      className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-primary)]"
+                      className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-4 w-4" />
                     </button>
                   )}
                 </div>
@@ -696,7 +686,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                   type="button"
                   onClick={openNewCustomEndpoint}
                   disabled={flowBusy}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#0099FF]/35 bg-[#0099FF]/10 px-3.5 text-[12.5px] font-medium text-[#8FD3FF] transition-colors hover:bg-[#0099FF]/15 hover:text-white disabled:opacity-50"
+                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-[#0099FF]/35 bg-[#0099FF]/10 px-5 text-[13.5px] font-medium text-[#8FD3FF] transition-colors hover:bg-[#0099FF]/15 hover:text-white disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" strokeWidth={2} />
                   Custom endpoint
@@ -704,73 +694,64 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
               </div>
 
               {loginFlowId && !prompt && (
-                <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#0099FF]/20 bg-[#0099FF]/5 px-3.5 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+                <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#0099FF]/20 bg-[#0099FF]/5 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2.5 text-[13.5px] text-[var(--text-secondary)]">
                     <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-[#7CC8FF]" />
                     <span className="truncate">
                       {authEvent?.message ?? (activeProviderName ? `Connecting ${activeProviderName}…` : 'Waiting for sign-in…')}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void cancelLogin()}
-                    className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
+                  <button type="button" onClick={() => void cancelLogin()} className={`${QUIET_BUTTON} h-8 px-3`}>
                     Cancel
                   </button>
                 </div>
               )}
 
               {authEvent && (
-                <div role="status" className="mt-3 space-y-2 rounded-xl border border-[#0099FF]/20 bg-[#0099FF]/5 px-3.5 py-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                <div role="status" className="mt-4 space-y-2.5 rounded-2xl border border-[#0099FF]/20 bg-[#0099FF]/5 px-4 py-3.5 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
                   {authEvent.message && <p>{authEvent.message}</p>}
                   {authEvent.instructions && <p>{authEvent.instructions}</p>}
                   {authEvent.type === 'device_code' && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <code className="rounded-lg bg-black/30 px-2.5 py-1 font-mono-tabular text-[14px] tracking-wide text-[var(--text-primary)]">{authEvent.userCode}</code>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <code className="rounded-lg bg-black/25 px-3 py-1 font-mono-tabular text-[15px] tracking-wide text-[var(--text-primary)]">{authEvent.userCode}</code>
                       {authEvent.verificationUri && (
-                        <a href={authEvent.verificationUri} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-[#7CC8FF] hover:underline">
-                          Open sign-in page <ExternalLink className="h-3 w-3" />
+                        <a href={authEvent.verificationUri} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#7CC8FF] hover:underline">
+                          Open sign-in page <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       )}
                     </div>
                   )}
                   {authEvent.type === 'auth_url' && authEvent.url && (
-                    <a href={authEvent.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-[#7CC8FF] hover:underline">
-                      Continue sign-in <ExternalLink className="h-3 w-3" />
+                    <a href={authEvent.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#7CC8FF] hover:underline">
+                      Continue sign-in <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
                   {authEvent.links?.map((link) => (
-                    <a key={link.url} href={link.url} target="_blank" rel="noreferrer" className="mr-3 inline-flex items-center gap-1 font-medium text-[#7CC8FF] hover:underline">
-                      {link.label ?? 'Open link'} <ExternalLink className="h-3 w-3" />
+                    <a key={link.url} href={link.url} target="_blank" rel="noreferrer" className="mr-4 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#7CC8FF] hover:underline">
+                      {link.label ?? 'Open link'} <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   ))}
                 </div>
               )}
 
               {prompt && (
-                <form onSubmit={(event) => void submitPrompt(event)} className="mt-3 rounded-xl border border-[#0099FF]/25 bg-[#0099FF]/5 p-3.5">
+                <form onSubmit={(event) => void submitPrompt(event)} className="mt-4 rounded-2xl border border-[#0099FF]/25 bg-[#0099FF]/5 p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
+                      <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
                         {activeProviderName ? `Finish connecting ${activeProviderName}` : 'Finish connecting'}
                       </h3>
-                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+                      <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                         {prompt.details.type === 'secret'
                           ? 'Paste your credential below. It is stored encrypted on this server.'
                           : 'Enter the code or value requested by your provider.'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void cancelLogin()}
-                      disabled={promptBusy}
-                      className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50"
-                    >
+                    <button type="button" onClick={() => void cancelLogin()} disabled={promptBusy} className={`${QUIET_BUTTON} h-8 px-3`}>
                       Cancel
                     </button>
                   </div>
-                  <label htmlFor="provider-login-prompt" className="mt-3 block text-[12px] font-medium text-[var(--text-primary)]">
+                  <label htmlFor="provider-login-prompt" className="mt-4 block text-[14px] font-medium text-[var(--text-primary)]">
                     {prompt.details.message}
                   </label>
                   {prompt.details.type === 'select' ? (
@@ -778,7 +759,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                       id="provider-login-prompt"
                       value={response}
                       onChange={(event) => setResponse(event.target.value)}
-                      className="mt-1.5 h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[#0099FF]"
+                      className={`${FIELD_CLASS} mt-2`}
                     >
                       <option value="">Choose an option</option>
                       {prompt.details.options?.map((option) => (
@@ -796,16 +777,16 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                       onChange={(event) => setResponse(event.target.value)}
                       placeholder={prompt.details.placeholder}
                       autoComplete="off"
-                      className="mt-1.5 h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 font-mono-tabular text-[12.5px] text-[var(--text-primary)] outline-none focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/15"
+                      className={`${FIELD_CLASS} mt-2`}
                     />
                   )}
-                  <div className="mt-3 flex justify-end">
+                  <div className="mt-4 flex justify-end">
                     <button
                       type="submit"
                       disabled={!response.trim() || promptBusy}
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#0099FF] px-4 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-[#168FE0] disabled:opacity-50"
+                      className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0099FF] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#1AA6FF] disabled:opacity-50"
                     >
-                      {promptBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                      {promptBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}
                       {promptBusy ? 'Connecting…' : 'Continue'}
                     </button>
                   </div>
@@ -813,41 +794,37 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
               )}
 
               {loading ? (
-                <div className="flex items-center justify-center gap-2 py-12 text-[12px] text-[var(--text-muted)]">
-                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                <div className="flex items-center justify-center gap-2.5 py-16 text-[14px] text-[var(--text-secondary)]">
+                  <LoaderCircle className="h-[18px] w-[18px] animate-spin" />
                   Loading providers…
                 </div>
               ) : filteredProviders.length === 0 ? (
-                <div className="mt-6 rounded-2xl border border-dashed border-[var(--border-hairline)] px-4 py-8 text-center">
-                  <p className="text-[13px] font-medium text-[var(--text-primary)]">No providers match “{query.trim()}”.</p>
-                  <p className="mx-auto mt-1 max-w-sm text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+                <div className="mt-6 rounded-2xl border border-dashed border-[var(--border-strong)] px-5 py-10 text-center">
+                  <p className="text-[15px] font-semibold text-[var(--text-primary)]">No providers match “{query.trim()}”.</p>
+                  <p className="mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
                     Try a different name, or connect the service directly with a custom endpoint.
                   </p>
-                  <button
-                    type="button"
-                    onClick={openNewCustomEndpoint}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0099FF] px-3.5 py-2 text-[12px] font-medium text-white hover:bg-[#168FE0]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
+                  <button type="button" onClick={openNewCustomEndpoint} className={`${PRIMARY_BUTTON} mt-4`}>
+                    <Plus className="h-4 w-4" />
                     Add custom endpoint
                   </button>
                 </div>
               ) : (
-                <div className="mt-4 space-y-5">
-                  {(groupedProviders.connected.length > 0 || !query.trim()) && (
+                <div className="mt-5 space-y-6">
+                  {(groupedProviders.connected.length > 0 || !isSearching) && (
                     <section>
-                      <div className="mb-2 flex items-center justify-between">
-                        <h3 className="text-[12px] font-semibold text-[var(--text-secondary)]">Your connections</h3>
+                      <div className="mb-2.5 flex items-center justify-between gap-3">
+                        <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">Your connections</h3>
                         {groupedProviders.connected.length > 0 && (
-                          <span className="text-[11px] text-[var(--text-muted)]">{groupedProviders.connected.length} connected</span>
+                          <span className="text-[13px] text-[var(--text-secondary)]">{groupedProviders.connected.length} connected</span>
                         )}
                       </div>
                       {groupedProviders.connected.length > 0 ? (
-                        <div className="grid gap-2.5 sm:grid-cols-2">
-                          {groupedProviders.connected.map(renderProviderCard)}
+                        <div className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)]">
+                          {groupedProviders.connected.map(renderProviderRow)}
                         </div>
                       ) : (
-                        <div className="rounded-2xl border border-dashed border-[var(--border-hairline)] px-4 py-4 text-center text-[12px] text-[var(--text-muted)]">
+                        <div className="rounded-2xl border border-dashed border-[var(--border-strong)] px-5 py-5 text-center text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
                           Nothing connected yet. Pick a provider below to get started.
                         </div>
                       )}
@@ -856,55 +833,55 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
 
                   {visibleAvailable.length > 0 && (
                     <section>
-                      <div className="mb-2 flex items-center justify-between">
-                        <h3 className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                      <div className="mb-2.5 flex items-center justify-between gap-3">
+                        <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
                           {isSearching ? 'Matching providers' : 'Choose a provider'}
                         </h3>
-                        <span className="text-[11px] text-[var(--text-muted)]">
+                        <span className="text-[13px] text-[var(--text-secondary)]">
                           {isSearching || showAllProviders
                             ? `${groupedProviders.available.length} available`
                             : `Showing ${visibleAvailable.length} of ${groupedProviders.available.length}`}
                         </span>
                       </div>
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        {visibleAvailable.map(renderProviderCard)}
+                      <div className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)]">
+                        {visibleAvailable.map(renderProviderRow)}
                       </div>
                       {hiddenAvailableCount > 0 && (
                         <button
                           type="button"
                           onClick={() => setShowAllProviders(true)}
-                          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-hairline)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                          className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] px-4 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                         >
                           Show all {groupedProviders.available.length} providers
-                          <ChevronDown className="h-3.5 w-3.5" />
+                          <ChevronDown className="h-4 w-4" />
                         </button>
                       )}
                     </section>
                   )}
 
-                  {groupedProviders.setupNeeded.length > 0 && (query.trim() ? (
+                  {groupedProviders.setupNeeded.length > 0 && (isSearching ? (
                     <section>
-                      <div className="mb-2">
-                        <h3 className="text-[12px] font-semibold text-[var(--text-secondary)]">Needs extra setup</h3>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                      <div className="mb-2.5">
+                        <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">Needs extra setup</h3>
+                        <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                           These providers need cloud credentials or a compatible custom endpoint.
                         </p>
                       </div>
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        {groupedProviders.setupNeeded.map(renderProviderCard)}
+                      <div className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)]">
+                        {groupedProviders.setupNeeded.map(renderProviderRow)}
                       </div>
                     </section>
                   ) : (
-                    <details className="group rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-3">
-                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[12px] font-medium text-[var(--text-secondary)]">
+                    <details className="group rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 py-3.5">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[13.5px] font-medium text-[var(--text-primary)]">
                         <span>Other providers that need extra setup ({groupedProviders.setupNeeded.length})</span>
-                        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180" />
+                        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform group-open:rotate-180" />
                       </summary>
-                      <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                      <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                         These providers need cloud credentials or a compatible custom endpoint.
                       </p>
-                      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                        {groupedProviders.setupNeeded.map(renderProviderCard)}
+                      <div className="mt-3 divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-panel)]">
+                        {groupedProviders.setupNeeded.map(renderProviderRow)}
                       </div>
                     </details>
                   ))}
@@ -913,10 +890,6 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
             </>
           )}
         </div>
-
-        <footer className="border-t border-[var(--border-hairline)] px-4 py-3 text-[11px] leading-relaxed text-[var(--text-muted)] sm:px-5">
-          Credentials are encrypted by this Takt instance. Removing a connection deletes its saved key from Takt; you can also revoke the key with your provider at any time.
-        </footer>
       </div>
     </div>
   );
