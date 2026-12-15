@@ -74,12 +74,22 @@ export type PiCustomApiType =
   | 'google-generative-ai'
   | 'mistral-conversations';
 
+export interface PiCustomEndpointModelInput {
+  id: string;
+  name?: string;
+}
+
+export interface PiCustomEndpointModel {
+  id: string;
+  name: string;
+}
+
 export interface PiCustomEndpointInput {
   name: string;
   baseUrl: string;
   apiType: PiCustomApiType;
   apiKey?: string;
-  models: string[];
+  models: Array<string | PiCustomEndpointModelInput>;
 }
 
 export interface PiProviderOption {
@@ -91,6 +101,7 @@ export interface PiProviderOption {
   baseUrl?: string;
   apiType?: PiCustomApiType;
   models?: string[];
+  modelOptions?: PiCustomEndpointModel[];
 }
 
 export interface PiModelOption {

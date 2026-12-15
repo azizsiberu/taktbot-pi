@@ -51,6 +51,15 @@ interface AuthEventView {
   expiresInSeconds?: number;
 }
 
+interface CustomModelDraft {
+  id: string;
+  name: string;
+}
+
+function emptyCustomModel(): CustomModelDraft {
+  return { id: '', name: '' };
+}
+
 const CUSTOM_API_TYPES: Array<{
   value: PiCustomApiType;
   label: string;
@@ -120,11 +129,12 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
   const [customBaseUrl, setCustomBaseUrl] = useState('');
   const [customApiKey, setCustomApiKey] = useState('');
   const [showCustomApiKey, setShowCustomApiKey] = useState(false);
-  const [customModels, setCustomModels] = useState('');
+  const [customModels, setCustomModels] = useState<CustomModelDraft[]>(() => [emptyCustomModel()]);
   const [customFormError, setCustomFormError] = useState<string | null>(null);
   const [customSaving, setCustomSaving] = useState(false);
 
   const selectedCustomType = CUSTOM_API_TYPES.find((option) => option.value === customApiType) ?? CUSTOM_API_TYPES[0]!;
+  const hasCustomModel = customModels.some((model) => model.id.trim().length > 0);
   const flowBusy = working !== null || prompt !== null || loginFlowId !== null;
 
   const filteredProviders = useMemo(
@@ -286,6 +296,23 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     resetFlowState();
   };
 
+  const updateCustomModel = (index: number, field: keyof CustomModelDraft, value: string) => {
+    setCustomModels((current) => current.map((model, modelIndex) => (
+      modelIndex === index ? { ...model, [field]: value } : model
+    )));
+  };
+
+  const addCustomModel = () => {
+    setCustomModels((current) => [...current, emptyCustomModel()]);
+  };
+
+  const removeCustomModel = (index: number) => {
+    setCustomModels((current) => {
+      const next = current.filter((_, modelIndex) => modelIndex !== index);
+      return next.length > 0 ? next : [emptyCustomModel()];
+    });
+  };
+
   const openNewCustomEndpoint = () => {
     setEditingCustomId(null);
     setCustomName('');
@@ -293,7 +320,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     setCustomBaseUrl('');
     setCustomApiKey('');
     setShowCustomApiKey(false);
-    setCustomModels('');
+    setCustomModels([emptyCustomModel()]);
     setCustomFormError(null);
     setError(null);
     setNotice(null);
@@ -307,7 +334,13 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     setCustomBaseUrl(provider.baseUrl ?? '');
     setCustomApiKey('');
     setShowCustomApiKey(false);
-    setCustomModels((provider.models ?? []).join('\n'));
+    const existingModels: CustomModelDraft[] = provider.modelOptions?.length
+      ? provider.modelOptions.map((model) => ({
+        id: model.id,
+        name: model.name === model.id ? '' : model.name,
+      }))
+      : (provider.models ?? []).map((id) => ({ id, name: '' }));
+    setCustomModels(existingModels.length > 0 ? existingModels : [emptyCustomModel()]);
     setCustomFormError(null);
     setError(null);
     setNotice(null);
@@ -324,10 +357,10 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
   const submitCustomEndpoint = async (event: React.FormEvent) => {
     event.preventDefault();
     setCustomFormError(null);
-    const modelIds = customModels
-      .split(/[\n,]+/)
-      .map((model) => model.trim())
-      .filter(Boolean);
+    const models = customModels
+      .map((model) => ({ id: model.id.trim(), name: model.name.trim() }))
+      .filter((model) => model.id.length > 0)
+      .map((model) => ({ id: model.id, ...(model.name ? { name: model.name } : {}) }));
     if (!customName.trim()) {
       setCustomFormError('Give this connection a name.');
       return;
@@ -336,7 +369,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
       setCustomFormError('Enter the endpoint URL from your provider.');
       return;
     }
-    if (modelIds.length === 0) {
+    if (models.length === 0) {
       setCustomFormError('Add at least one model ID.');
       return;
     }
@@ -348,7 +381,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
           baseUrl: customBaseUrl.trim(),
           apiType: customApiType,
           ...(customApiKey.trim() ? { apiKey: customApiKey.trim() } : {}),
-          models: modelIds,
+          models,
         },
         editingCustomId ?? undefined
       );
@@ -609,20 +642,57 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
               </div>
 
               <div>
-                <label htmlFor="custom-endpoint-models" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
+                <label id="custom-endpoint-models-label" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
                   Models
                 </label>
-                <textarea
-                  id="custom-endpoint-models"
-                  rows={3}
-                  value={customModels}
-                  onChange={(event) => setCustomModels(event.target.value)}
-                  placeholder="gpt-4o-mini, gpt-4.1"
-                  spellCheck={false}
-                  className="w-full resize-y rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-3 text-[14px] leading-relaxed text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[#0099FF] focus:ring-4 focus:ring-[#0099FF]/15"
-                />
+                <div className="space-y-2.5" role="group" aria-labelledby="custom-endpoint-models-label">
+                  {customModels.map((model, index) => (
+                    <div
+                      key={index}
+                      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-2.5"
+                    >
+                      <input
+                        type="text"
+                        value={model.id}
+                        onChange={(event) => updateCustomModel(index, 'id', event.target.value)}
+                        placeholder="model-id"
+                        aria-label={`Model ID ${index + 1}`}
+                        spellCheck={false}
+                        autoComplete="off"
+                        className={FIELD_CLASS}
+                      />
+                      <input
+                        type="text"
+                        value={model.name}
+                        onChange={(event) => updateCustomModel(index, 'name', event.target.value)}
+                        placeholder="Display Name"
+                        aria-label={`Display Name ${index + 1}`}
+                        spellCheck={false}
+                        autoComplete="off"
+                        className={FIELD_CLASS}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeCustomModel(index)}
+                        aria-label={`Remove model ${index + 1}`}
+                        title="Remove model"
+                        className="flex h-11 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-red-300"
+                      >
+                        <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={addCustomModel}
+                  className="mt-2 inline-flex h-10 items-center gap-2 rounded-full px-3 text-[13.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={2} />
+                  Add model
+                </button>
                 <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  Enter the exact model IDs your provider expects, separated by commas or new lines.
+                  Use the exact model ID your provider expects. Display name is optional and only shown in Takt.
                 </p>
               </div>
 
@@ -638,7 +708,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                 </button>
                 <button
                   type="submit"
-                  disabled={customSaving || !customName.trim() || !customBaseUrl.trim() || !customModels.trim()}
+                  disabled={customSaving || !customName.trim() || !customBaseUrl.trim() || !hasCustomModel}
                   className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-[#0099FF] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#1AA6FF] disabled:opacity-50"
                 >
                   {customSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}

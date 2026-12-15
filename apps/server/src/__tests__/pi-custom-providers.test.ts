@@ -50,6 +50,10 @@ test('custom endpoints register with Pi, keep keys encrypted, and support edit a
     assert.equal(saved.connected, true);
     assert.match(saved.id, /^custom-local-lab-[a-f0-9]{6}$/);
     assert.deepEqual(saved.models, ['llama3.1:8b', 'vendor/model-x']);
+    assert.deepEqual(saved.modelOptions, [
+      { id: 'llama3.1:8b', name: 'llama3.1:8b' },
+      { id: 'vendor/model-x', name: 'vendor/model-x' },
+    ]);
 
     const providers = await runner.listProviders();
     const customProvider = providers.find((provider) => provider.id === saved.id);
@@ -59,10 +63,12 @@ test('custom endpoints register with Pi, keep keys encrypted, and support edit a
     assert.equal(customProvider.baseUrl, 'http://127.0.0.1:11434/v1');
     assert.equal(customProvider.apiType, 'openai-completions');
     assert.deepEqual(customProvider.models, ['llama3.1:8b', 'vendor/model-x']);
+    assert.deepEqual(customProvider.modelOptions, saved.modelOptions);
 
     const models = await runner.listModels(saved.id);
     assert.deepEqual(models.map((model) => model.id), ['llama3.1:8b', 'vendor/model-x']);
     assert.equal(models[0]?.providerName, 'Local Lab');
+    assert.equal(models[0]?.name, 'llama3.1:8b');
 
     const persisted = db.select().from(appMeta).all().map((row) => row.value).join('\n');
     assert.equal(persisted.includes(apiKey), false, 'API key must never be stored in plaintext');
@@ -74,7 +80,7 @@ test('custom endpoints register with Pi, keep keys encrypted, and support edit a
       name: 'Local Lab Updated',
       baseUrl: 'https://example.test/v1/',
       apiType: 'openai-responses',
-      models: ['new-model'],
+      models: [{ id: 'new-model', name: 'New Model' }],
       apiKey: '',
     }, saved.id);
     assert.equal(updated.id, saved.id);
@@ -82,10 +88,12 @@ test('custom endpoints register with Pi, keep keys encrypted, and support edit a
     assert.equal(updated.baseUrl, 'https://example.test/v1');
     assert.equal(updated.apiType, 'openai-responses');
     assert.deepEqual(updated.models, ['new-model']);
+    assert.deepEqual(updated.modelOptions, [{ id: 'new-model', name: 'New Model' }]);
     assert.deepEqual(await store.read(saved.id), { type: 'api_key', key: apiKey });
 
     const updatedModels = await runner.listModels(saved.id);
     assert.deepEqual(updatedModels.map((model) => model.id), ['new-model']);
+    assert.equal(updatedModels[0]?.name, 'New Model');
     assert.equal((await runner.listProviders()).find((provider) => provider.id === saved.id)?.name, 'Local Lab Updated');
 
     await assert.rejects(

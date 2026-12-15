@@ -397,6 +397,7 @@ export class PiRunner implements AgentRunner {
             baseUrl: custom.baseUrl,
             apiType: custom.apiType,
             models: custom.models.map((model) => model.id),
+            modelOptions: custom.models.map((model) => ({ id: model.id, name: model.name })),
           } : {}),
         };
       });
@@ -459,6 +460,7 @@ export class PiRunner implements AgentRunner {
       baseUrl: saved.baseUrl,
       apiType: saved.apiType,
       models: saved.models.map((model) => model.id),
+      modelOptions: saved.models.map((model) => ({ id: model.id, name: model.name })),
     };
   }
 

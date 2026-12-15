@@ -183,7 +183,15 @@ export function getProviderVisualMeta(provider: PiProviderOption): ProviderVisua
       description: modelCount > 0 ? `${host} · ${modelLabel}` : host,
       color: '#0099FF',
       priority: 0,
-      keywords: ['custom', 'endpoint', 'openai compatible', 'local', provider.baseUrl ?? '', ...(provider.models ?? [])],
+      keywords: [
+        'custom',
+        'endpoint',
+        'openai compatible',
+        'local',
+        provider.baseUrl ?? '',
+        ...(provider.models ?? []),
+        ...(provider.modelOptions ?? []).flatMap((model) => [model.id, model.name]),
+      ],
     };
   }
   const entry = PROVIDER_CATALOG[provider.id];
@@ -230,6 +238,7 @@ export function providerMatchesQuery(provider: PiProviderOption, query: string):
     provider.baseUrl,
     provider.apiType,
     ...(provider.models ?? []),
+    ...(provider.modelOptions ?? []).flatMap((model) => [model.id, model.name]),
     ...provider.authMethods.flatMap((method) => [method.label, method.type === 'oauth' ? 'oauth sign in subscription' : 'api key']),
     meta.description,
     ...meta.keywords,

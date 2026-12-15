@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { CredentialStore } from '@earendil-works/pi-ai';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import type { PiCustomApiType, PiCustomEndpointInput } from '@takt/shared';
+import type { PiCustomApiType, PiCustomEndpointInput, PiCustomEndpointModel } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { appMeta } from '../db/schema.js';
 
@@ -128,7 +128,7 @@ function validateBaseUrl(value: unknown): string {
   return trimmed.replace(/\/+$/, '');
 }
 
-function validateModels(value: unknown): string[] {
+function validateModels(value: unknown): PiCustomEndpointModel[] {
   const raw = typeof value === 'string'
     ? value.split(/[\n,]+/)
     : Array.isArray(value)
@@ -137,19 +137,33 @@ function validateModels(value: unknown): string[] {
   if (!raw) {
     throw new PiCustomEndpointValidationError('Add at least one model ID.');
   }
-  const models: string[] = [];
+  const models: PiCustomEndpointModel[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
-    if (typeof item !== 'string') continue;
-    const id = item.trim();
+    let rawId: unknown;
+    let rawName: unknown;
+    if (typeof item === 'string') {
+      rawId = item;
+    } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const record = item as Record<string, unknown>;
+      rawId = record.id;
+      rawName = record.name;
+    } else {
+      continue;
+    }
+    if (typeof rawId !== 'string') continue;
+    const id = rawId.trim();
     if (!id) continue;
     if (id.length > 200 || /[\r\n\t]/.test(id)) {
       throw new PiCustomEndpointValidationError('One of the model IDs is invalid.');
     }
-    if (!seen.has(id)) {
-      seen.add(id);
-      models.push(id);
+    if (seen.has(id)) continue;
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    if (name && (name.length > 120 || /[\r\n\t]/.test(name))) {
+      throw new PiCustomEndpointValidationError('One of the model display names is invalid.');
     }
+    seen.add(id);
+    models.push({ id, name: name || id });
   }
   if (models.length === 0) {
     throw new PiCustomEndpointValidationError('Add at least one model ID.');
@@ -160,7 +174,7 @@ function validateModels(value: unknown): string[] {
   return models;
 }
 
-export function validatePiCustomEndpointInput(raw: unknown): PiCustomEndpointInput {
+export function validatePiCustomEndpointInput(raw: unknown): Omit<PiCustomEndpointInput, 'models'> & { models: PiCustomEndpointModel[] } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new PiCustomEndpointValidationError('Enter the custom endpoint details.');
   }
@@ -238,9 +252,9 @@ export async function upsertCustomPiEndpoint(options: {
     name: input.name,
     baseUrl: input.baseUrl,
     apiType: input.apiType,
-    models: input.models.map((modelId) => ({
-      id: modelId,
-      name: modelId,
+    models: input.models.map((model) => ({
+      id: model.id,
+      name: model.name,
       reasoning: false,
       contextWindow: DEFAULT_CONTEXT_WINDOW,
       maxTokens: DEFAULT_MAX_TOKENS,
