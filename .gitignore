@@ -9,6 +9,8 @@ dist/
 # Local runtime state & bot workspaces (contain SQLite DBs & local tokens)
 data/
 bots/
+data-local-test/
+bots-local-test/
 srv/
 *.db
 *.db-shm
