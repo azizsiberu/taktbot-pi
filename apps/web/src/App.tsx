@@ -31,6 +31,15 @@ import {
 } from './lib/navigation-history';
 import { notifyBackgroundCompletion, requestNotificationPermissionIfNeeded } from './lib/notifications';
 import { describeToolTraceActivity } from './lib/live-activity';
+import {
+  attachWindowDragCleanup,
+  hasDraggedFiles,
+  onFileDragEnter,
+  onFileDragLeave,
+  onFileDragOver,
+  resetDragDepth,
+  type DragDepthState,
+} from './lib/drag-drop';
 import { ActiveJobsBar } from './components/ActiveJobsBar';
 import { AuthGate } from './components/AuthGate';
 import { LeftRail } from './components/LeftRail';
@@ -141,6 +150,20 @@ export function App() {
   const [externalDraft, setExternalDraft] = useState<string | null>(null);
   const [droppedFiles, setDroppedFiles] = useState<File[] | null>(null);
   const [canvasDragOver, setCanvasDragOver] = useState(false);
+  const canvasDragStateRef = useRef<DragDepthState>(resetDragDepth());
+
+  const clearCanvasDrag = useCallback(() => {
+    canvasDragStateRef.current = resetDragDepth();
+    setCanvasDragOver(false);
+  }, []);
+
+  useEffect(() => {
+    return attachWindowDragCleanup(window, clearCanvasDrag, { includeEscape: true });
+  }, [clearCanvasDrag]);
+
+  useEffect(() => {
+    clearCanvasDrag();
+  }, [activeRoomId, clearCanvasDrag]);
 
   const [composerOverlays, setComposerOverlays] = useState({
     mentions: false,
@@ -1801,19 +1824,33 @@ export function App() {
       />
 
       <main
+        onDragEnter={(e) => {
+          if (!activeRoomId) return;
+          const hasFiles = hasDraggedFiles(e.dataTransfer);
+          if (!hasFiles) return;
+          e.preventDefault();
+          const next = onFileDragEnter(canvasDragStateRef.current, hasFiles);
+          canvasDragStateRef.current = next;
+          setCanvasDragOver(next.active);
+        }}
         onDragOver={(e) => {
-          if (activeRoomId && e.dataTransfer?.types?.includes('Files')) {
-            e.preventDefault();
-            setCanvasDragOver(true);
-          }
+          if (!activeRoomId) return;
+          const hasFiles = hasDraggedFiles(e.dataTransfer);
+          if (!hasFiles) return;
+          e.preventDefault();
+          const next = onFileDragOver(canvasDragStateRef.current, hasFiles);
+          canvasDragStateRef.current = next;
+          setCanvasDragOver(next.active);
         }}
         onDragLeave={(e) => {
-          if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
-            setCanvasDragOver(false);
-          }
+          const related = e.relatedTarget as Node | null;
+          const leftContainer = Boolean(related && !e.currentTarget.contains(related));
+          const next = onFileDragLeave(canvasDragStateRef.current, leftContainer);
+          canvasDragStateRef.current = next;
+          setCanvasDragOver(next.active);
         }}
         onDrop={(e) => {
-          setCanvasDragOver(false);
+          clearCanvasDrag();
           if (!activeRoomId) return;
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length > 0) {
@@ -1929,10 +1966,12 @@ export function App() {
           }
           onSend={(content, attachmentIds) => void handleSendMessage(content, attachmentIds)}
           onUploadFiles={async (files) => {
+            clearCanvasDrag();
             if (!activeRoomId) return [];
             const res = await api.uploadRoomAttachments(activeRoomId, files);
             return res.attachments;
           }}
+          onDropHandled={clearCanvasDrag}
           onCancelRun={(runId) => void handleCancelRun(runId)}
           onSelectModel={(botId, model) => handleUpdateBot(botId, { model })}
           onSelectPiModel={(botId, model) => handleUpdateBot(botId, {
