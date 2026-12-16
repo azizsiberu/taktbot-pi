@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, ExternalLink, X } from 'lucide-react';
 
 interface ImageLightboxProps {
@@ -17,9 +18,21 @@ export function ImageLightbox({ src, alt, downloadUrl, onClose }: ImageLightboxP
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  return (
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  const content = (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt ? `Image preview: ${alt}` : 'Image preview'}
+      className="fixed inset-0 z-[90] flex h-dvh w-screen flex-col items-center justify-center bg-black/85 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -60,8 +73,10 @@ export function ImageLightbox({ src, alt, downloadUrl, onClose }: ImageLightboxP
       <img
         src={src}
         alt={alt || 'Preview'}
-        className="max-h-[82vh] max-w-[92vw] rounded-[12px] border border-[rgba(255,255,255,0.12)] bg-[#0D0D0D] object-contain shadow-2xl"
+        className="max-h-[84dvh] max-w-[94vw] rounded-[12px] border border-[rgba(255,255,255,0.12)] bg-[#0D0D0D] object-contain shadow-2xl"
       />
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
