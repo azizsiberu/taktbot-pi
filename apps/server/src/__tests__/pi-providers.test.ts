@@ -35,6 +35,26 @@ function mockRunner() {
       customEndpoints.set(id, provider);
       return provider;
     },
+    async discoverCustomEndpoint(input: unknown) {
+      const data = input as { baseUrl?: string; apiType?: string };
+      if (!data?.baseUrl?.trim() || !data?.apiType?.trim()) {
+        throw new PiCustomEndpointValidationError('Enter an endpoint URL and API format to detect models.');
+      }
+      return {
+        source: 'endpoint' as const,
+        models: [
+          {
+            id: 'gpt-4o',
+            name: 'GPT-4o',
+            input: ['text', 'image', 'pdf'] as const,
+            reasoning: false,
+            contextWindow: 128_000,
+            maxTokens: 16_384,
+            detectionSource: 'catalog' as const,
+          },
+        ],
+      };
+    },
     async listModels(providerId?: string) {
       return providerId ? [{ providerId, id: 'model-one', name: 'Model One', contextWindow: 128000, reasoning: true, input: ['text'] }] : [];
     },
@@ -149,5 +169,29 @@ describe('Pi provider routes', () => {
     assert.equal(invalidResponse.status, 400);
     const invalid = await invalidResponse.json() as { error: string };
     assert.match(invalid.error, /incomplete/i);
+  });
+
+  it('discovers custom endpoint models and returns 400 on invalid discovery payloads', async () => {
+    const app = createPiProviderRoutes({ runner: mockRunner() });
+    const okResponse = await app.request('/providers/custom/discover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        baseUrl: 'https://example.test/v1',
+        apiType: 'openai-completions',
+      }),
+    });
+    assert.equal(okResponse.status, 200);
+    const discovered = await okResponse.json() as { source: string; models: Array<{ id: string; input: string[] }> };
+    assert.equal(discovered.source, 'endpoint');
+    assert.equal(discovered.models[0]?.id, 'gpt-4o');
+    assert.deepEqual(discovered.models[0]?.input, ['text', 'image', 'pdf']);
+
+    const badResponse = await app.request('/providers/custom/discover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseUrl: '' }),
+    });
+    assert.equal(badResponse.status, 400);
   });
 });
