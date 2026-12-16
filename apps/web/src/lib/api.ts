@@ -1,11 +1,13 @@
 import type {
   ActiveRunInfo,
   AppBranding,
+  AuthSessionInfo,
   AuthStatusResponse,
   AuthUser,
   BackgroundJob,
   BackgroundJobLogsResponse,
   Bot,
+  BotLibraryItem,
   BotSecret,
   BotSkill,
   BotWorkspaceMeta,
@@ -42,6 +44,7 @@ import type {
   UpsertSecretInput,
   UpsertSkillInput,
   UsageResponse,
+  UserPreferences,
   WorkspaceFilePreview,
 } from '@takt/shared';
 
@@ -71,6 +74,32 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getAuthStatus: () => request<AuthStatusResponse>('/api/auth/status'),
+
+  getAuthSessions: () => request<{ sessions: AuthSessionInfo[] }>('/api/auth/sessions'),
+
+  revokeAuthSession: (id: string) =>
+    request<{ sessions: AuthSessionInfo[] }>(`/api/auth/sessions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  revokeOtherAuthSessions: () =>
+    request<{ sessions: AuthSessionInfo[] }>('/api/auth/sessions/revoke-others', {
+      method: 'POST',
+    }),
+
+  verifyPassword: (password: string) =>
+    request<{ ok: boolean }>('/api/auth/verify-password', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+
+  getPreferences: () => request<{ preferences: UserPreferences }>('/api/preferences'),
+
+  updatePreferences: (input: Partial<UserPreferences>) =>
+    request<{ preferences: UserPreferences }>('/api/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
 
   setupOwner: (input: {
     name: string;
@@ -208,6 +237,9 @@ export const api = {
 
   getBotWorkspace: (botId: string) =>
     request<BotWorkspaceMeta>(`/api/bots/${encodeURIComponent(botId)}/workspace`),
+
+  getBotLibrary: (botId: string) =>
+    request<{ items: BotLibraryItem[] }>(`/api/bots/${encodeURIComponent(botId)}/library`),
 
   getBotFileContent: (botId: string, filePath: string) =>
     request<WorkspaceFilePreview>(

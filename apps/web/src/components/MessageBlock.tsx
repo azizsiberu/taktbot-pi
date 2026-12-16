@@ -321,6 +321,7 @@ interface MessageBlockProps {
   replyToBot?: Bot;
   highlighted?: boolean;
   isGroupRoom?: boolean;
+  userBubbleColor?: string;
   onSelectBot?: (botId: string) => void;
   onCancelRun?: (runId: string) => void;
   onQuickPrompt?: (prompt: string) => void;
@@ -518,6 +519,7 @@ export const MessageBlock = memo(function MessageBlock({
   replyToBot,
   highlighted = false,
   isGroupRoom = false,
+  userBubbleColor,
   onSelectBot,
   onCancelRun,
   onQuickPrompt,
@@ -640,11 +642,16 @@ export const MessageBlock = memo(function MessageBlock({
 
             {message.contentMd.trim().length > 0 && (
               <div
-                className={`min-w-0 max-w-full overflow-hidden rounded-[20px] rounded-br-[6px] px-4 py-2.5 text-[14.5px] leading-[1.55] ${
+                className={`min-w-0 max-w-full overflow-hidden rounded-[22px] rounded-br-[8px] px-4 py-2.5 text-[14.5px] leading-[1.55] ${
                   isIncomingReceipt
                     ? 'border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-primary)]'
                     : 'bg-[var(--bubble-user-bg)] text-[var(--bubble-user-text)]'
                 }`}
+                style={
+                  !isIncomingReceipt && userBubbleColor
+                    ? { backgroundColor: userBubbleColor, color: '#FFFFFF' }
+                    : undefined
+                }
               >
                 {message.delegation && ['task', 'report', 'sent'].includes(message.delegation.kind)
                   ? <MarkdownRenderer content={message.contentMd}
@@ -744,12 +751,6 @@ export const MessageBlock = memo(function MessageBlock({
             <span className="text-[13px] font-semibold text-[var(--text-primary)]">{bot.name}</span>
           </button>
 
-          {bot.model && (
-            <span className="rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono-tabular text-[10.5px] font-medium text-[var(--accent-primary)]">
-              {bot.model}
-            </span>
-          )}
-
           {triggeredByBot && !message.delegation && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[var(--accent-primary)]">
               <CornerDownRight className="h-2.5 w-2.5" strokeWidth={1.6} />
@@ -791,7 +792,7 @@ export const MessageBlock = memo(function MessageBlock({
           return (
             <div
               key={item.id}
-              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[18px] rounded-bl-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3.5 py-2.5 sm:px-4 sm:py-3"
+              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[20px] rounded-bl-[8px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-3"
             >
               <MarkdownRenderer
                 content={item.contentMd}
@@ -881,12 +882,6 @@ export const MessageBlock = memo(function MessageBlock({
             </button>
           )}
           <span>{formatClock(message.createdAt)}</span>
-          {message.durationSeconds !== null && (
-            <span>· {formatDuration(message.durationSeconds)}</span>
-          )}
-          {message.usage && (
-            <span>· {formatTokens(message.usage.totalTokens)} tok</span>
-          )}
           {message.status === 'canceled' && <span>· Stopped</span>}
         </div>
       )}

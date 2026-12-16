@@ -10,10 +10,28 @@ export function formatDuration(seconds: number | null | undefined): string {
   return `${Math.round(seconds)}s`;
 }
 
+function formatCompactTokens(value: number, unit: 'K' | 'M' | 'B'): string {
+  const divisor = unit === 'B' ? 1_000_000_000 : unit === 'M' ? 1_000_000 : 1_000;
+  const scaled = value / divisor;
+  const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 3;
+  const fixed = scaled
+    .toFixed(digits)
+    .replace(/(\.\d*?)0+$/, '$1')
+    .replace(/\.$/, '');
+  return `${fixed}${unit}`;
+}
+
 export function formatTokens(count: number | undefined): string {
-  if (!count) return '0';
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-  return String(count);
+  if (!count || !Number.isFinite(count)) return '0';
+  if (count >= 1_000_000_000) return formatCompactTokens(count, 'B');
+  if (count >= 1_000_000) return formatCompactTokens(count, 'M');
+  if (count >= 10_000) return formatCompactTokens(count, 'K');
+  return Math.round(count).toLocaleString('en-US');
+}
+
+export function formatTokensExact(count: number | undefined): string {
+  if (!count || !Number.isFinite(count)) return '0';
+  return Math.round(count).toLocaleString('en-US');
 }
 
 export function shortenPath(fullPath: string): string {

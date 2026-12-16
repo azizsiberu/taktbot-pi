@@ -1,21 +1,25 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowRightLeft,
+  BookOpen,
   Check,
   ChevronDown,
   Eraser,
+  History,
   Menu,
   MessageSquarePlus,
+  MoreHorizontal,
   PanelLeftOpen,
-  PanelRight,
   Pencil,
   Pin,
   Plus,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react';
 import type { ActiveRunInfo, Bot, Room } from '@takt/shared';
 import { BotAvatar } from './BotAvatar';
+import { MenuDivider, MenuItem, PopoverMenu } from './ui/PopoverMenu';
 
 interface CanvasHeaderProps {
   room: Room | null;
@@ -35,6 +39,8 @@ interface CanvasHeaderProps {
   onDeleteConversation: (roomId: string) => Promise<void>;
   onSetMainConversation: (roomId: string) => Promise<void>;
   onClearConversation: (roomId: string) => Promise<void>;
+  onEditBot?: (bot: Bot) => void;
+  onOpenKnowledge?: () => void;
 }
 
 export function CanvasHeader({
@@ -43,7 +49,6 @@ export function CanvasHeader({
   activeRuns,
   botsById,
   selectedBot,
-  inspectorOpen,
   sidebarCollapsed = false,
   onToggleSidebar,
   onOpenMobileMenu,
@@ -55,8 +60,14 @@ export function CanvasHeader({
   onDeleteConversation,
   onSetMainConversation,
   onClearConversation,
+  onEditBot,
+  onOpenKnowledge,
 }: CanvasHeaderProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [savingRename, setSavingRename] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
@@ -66,6 +77,8 @@ export function CanvasHeader({
 
   useEffect(() => {
     setHistoryOpen(false);
+    setMenuOpen(false);
+    setRenaming(false);
     setEditingId(null);
     setConfirmClearId(null);
     setConfirmDeleteThread(null);
@@ -91,12 +104,6 @@ export function CanvasHeader({
     0
   );
 
-  const isCurrentMain = Boolean(room && (room.isMainThread ?? !room.parentRoomId));
-  const threadLabel = !room
-    ? 'Main'
-    : isCurrentMain && !room.parentRoomId
-      ? 'Main'
-      : room.title || 'Original';
   const threadCountLabel = `${threadRooms.length} ${threadRooms.length === 1 ? 'thread' : 'threads'}`;
 
   const isDeletableThread = (target: Room) => {
@@ -117,15 +124,35 @@ export function CanvasHeader({
     await onRenameConversation(roomId, trimmed);
   };
 
+  const openRenameDialog = () => {
+    if (!room) return;
+    setMenuOpen(false);
+    setRenameDraft(displayTitle.replace(/^#\s*/, ''));
+    setRenaming(true);
+  };
+
+  const submitRenameDialog = async () => {
+    if (!room) return;
+    const trimmed = renameDraft.trim();
+    if (!trimmed || savingRename) return;
+    setSavingRename(true);
+    try {
+      await onRenameConversation(room.id, trimmed);
+      setRenaming(false);
+    } finally {
+      setSavingRename(false);
+    }
+  };
+
   return (
-    <header className="relative flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 sm:px-5">
-      {/* Left: Mobile Menu + Active Bot / Room Identity + Thread Switcher */}
-      <div className="relative flex min-w-0 flex-1 items-center gap-2.5">
+    <header className="relative flex h-[60px] shrink-0 items-center gap-2 bg-[var(--bg-canvas)] px-3 sm:px-5">
+      {/* Left: drawer / sidebar controls */}
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:hidden"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-secondary)] shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] md:hidden"
         >
           <Menu className="h-4 w-4" strokeWidth={1.7} />
         </button>
@@ -136,19 +163,22 @@ export function CanvasHeader({
             onClick={onToggleSidebar}
             title="Expand sidebar (Cmd/Ctrl + B)"
             aria-label="Expand sidebar"
-            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:flex"
+            className="hidden h-9 w-9 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-secondary)] shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] md:flex"
           >
             <PanelLeftOpen className="h-4 w-4" strokeWidth={1.7} />
           </button>
         )}
+      </div>
 
+      {/* Center: floating bot pill */}
+      <div className="relative flex min-w-0 flex-1 items-center justify-center">
         {room && (
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 max-w-full items-center gap-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-1 shadow-[var(--shadow-float)]">
             <button
               type="button"
               onClick={onToggleInspector}
-              title="Open bot & session info (Cmd/Ctrl + I)"
-              className="shrink-0 rounded-full transition-opacity hover:opacity-90"
+              title="View profile"
+              className="flex min-w-0 items-center gap-2 rounded-full py-1 pr-2.5 pl-1 transition-colors hover:bg-[var(--bg-hover)]"
             >
               <BotAvatar
                 id={isGroup ? room.parentRoomId || room.id : defaultBot?.id ?? room.id}
@@ -156,70 +186,62 @@ export function CanvasHeader({
                 color={defaultBot?.color ?? '#0099FF'}
                 isChief={isChiefChat}
                 isGroup={isGroup}
-                size={34}
+                size={28}
               />
+              <span className="min-w-0 text-left">
+                <span className="block max-w-[140px] truncate font-display text-[13.5px] leading-tight font-bold tracking-[-0.01em] text-[var(--text-primary)] sm:max-w-[220px]">
+                  {isGroup && !displayTitle.startsWith('#') ? `# ${displayTitle}` : displayTitle}
+                </span>
+                <span className="hidden items-center gap-1 text-[10.5px] leading-tight text-[var(--text-secondary)] sm:flex">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      isCurrentRunning
+                        ? 'bg-[var(--accent-primary)] animate-takt-pulse'
+                        : 'bg-[var(--accent-success)]'
+                    }`}
+                  />
+                  <span className={isCurrentRunning ? 'font-medium text-[var(--accent-primary)]' : ''}>
+                    {isCurrentRunning
+                      ? 'Running…'
+                      : isGroup
+                        ? `${room.participantBotIds.length} bots`
+                        : defaultBot?.handle || 'Ready'}
+                  </span>
+                </span>
+              </span>
             </button>
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onToggleInspector}
-                  className="truncate font-display text-[16px] font-bold tracking-[-0.02em] text-[var(--text-primary)] hover:underline"
-                >
-                  {isGroup && !displayTitle.startsWith('#') ? `# ${displayTitle}` : displayTitle}
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    isCurrentRunning
-                      ? 'bg-[var(--accent-primary)] animate-takt-pulse'
-                      : 'bg-[var(--accent-success)]'
-                  }`}
-                />
-                <span className={isCurrentRunning ? 'text-[var(--accent-primary)] font-medium' : ''}>
-                  {isCurrentRunning
-                    ? 'Running…'
-                    : isGroup
-                      ? `${room.participantBotIds.length} bots`
-                      : defaultBot?.handle || 'Ready'}
-                </span>
-                <span className="text-[var(--text-muted)]">·</span>
-
-                <button
-                  type="button"
-                  onClick={() => setHistoryOpen((v) => !v)}
-                  title={`Switch conversation thread (${threadCountLabel})`}
-                  aria-label="Conversation history"
-                  className="relative inline-flex max-w-[180px] items-center gap-1 rounded-md px-1 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                >
-                  <span className="truncate">{threadLabel}</span>
-                  <span className="hidden text-[var(--text-muted)] sm:inline">· {threadCountLabel}</span>
-                  <ChevronDown
-                    className={`h-3 w-3 shrink-0 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
-                    strokeWidth={1.8}
-                  />
-                  {totalOtherUnread > 0 && (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                  )}
-                </button>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setHistoryOpen((v) => !v);
+              }}
+              title={`Switch conversation thread (${threadCountLabel})`}
+              aria-label="Conversation threads"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
+                strokeWidth={1.8}
+              />
+              {totalOtherUnread > 0 && (
+                <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)]" />
+              )}
+            </button>
           </div>
         )}
 
-        {/* Thread History Popover */}
+        {/* Thread history popover */}
         {room && historyOpen && (
           <>
             <div className="fixed inset-0 z-20" onClick={() => setHistoryOpen(false)} />
             <div
-              className="absolute top-full left-0 z-30 mt-2 w-80 max-w-[calc(100vw-24px)] overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
+              className="absolute top-full left-1/2 z-30 mt-2 w-80 max-w-[calc(100vw-24px)] -translate-x-1/2 overflow-hidden rounded-[16px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
               style={{ boxShadow: 'var(--shadow-modal)' }}
             >
               <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                <span className="font-mono-tabular text-[11px] font-medium text-[var(--text-secondary)]">
+                <span className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
                   Threads ({threadRooms.length})
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -425,7 +447,7 @@ export function CanvasHeader({
                             {label}
                           </span>
                           {isMain && (
-                            <span className="shrink-0 rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase tracking-[0.04em] leading-none text-[var(--accent-primary)]">
+                            <span className="shrink-0 rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold tracking-[0.04em] uppercase leading-none text-[var(--accent-primary)]">
                               Main
                             </span>
                           )}
@@ -492,61 +514,175 @@ export function CanvasHeader({
         )}
       </div>
 
-      {/* Right: Auto-Relay (groups) + New Thread Pill + Inspector Toggle */}
-      <div className="flex shrink-0 items-center gap-2">
-        {room && room.type === 'group' && (
-          <button
-            type="button"
-            onClick={() => onToggleAutoRelay(room)}
-            title={
-              room.autoRelay
-                ? 'Bot auto-relay enabled (click to disable)'
-                : 'Bot auto-relay disabled (click to enable)'
-            }
-            className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-mono-tabular text-[11.5px] font-medium transition-colors ${
-              room.autoRelay
-                ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <ArrowRightLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="hidden sm:inline">
-              {room.autoRelay ? 'Auto-Relay · ON' : 'Auto-Relay · OFF'}
-            </span>
-          </button>
-        )}
-
-        {room && (
-          <button
-            type="button"
-            onClick={() => onNewConversation(room)}
-            title="New thread (Cmd/Ctrl + Shift + O)"
-            aria-label="New thread"
-            className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
-          >
-            <Plus className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={2} />
-            <span className="hidden sm:inline">New Thread</span>
-            <kbd className="hidden rounded bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--text-muted)] lg:inline">
-              ⌘N
-            </kbd>
-          </button>
-        )}
-
+      {/* Right: more menu */}
+      <div className="relative flex shrink-0 items-center justify-end">
         <button
           type="button"
-          onClick={onToggleInspector}
-          title="Bot & Session Info (Cmd/Ctrl + I)"
-          aria-label="Toggle Inspector"
-          className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${
-            inspectorOpen
+          onClick={() => {
+            setHistoryOpen(false);
+            setMenuOpen((v) => !v);
+          }}
+          title="Chat options"
+          aria-label="Chat options"
+          className={`flex h-9 w-9 items-center justify-center rounded-full border shadow-[var(--shadow-card)] transition-colors ${
+            menuOpen
               ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
-              : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <PanelRight className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <kbd className="hidden font-mono-tabular text-[10px] opacity-80 lg:inline">⌘I</kbd>
+          <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
         </button>
+
+        <PopoverMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          align="right"
+          widthClass="w-60"
+        >
+          {room ? (
+            <>
+              <MenuItem
+                icon={<UserRound className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                label="View profile"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onToggleInspector();
+                }}
+              />
+              {room.type === 'direct' && defaultBot && onEditBot ? (
+                <MenuItem
+                  icon={<Pencil className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                  label="Edit bot"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onEditBot(defaultBot);
+                  }}
+                />
+              ) : (
+                <MenuItem
+                  icon={<Pencil className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                  label="Rename chat"
+                  onClick={openRenameDialog}
+                />
+              )}
+              <MenuItem
+                icon={<MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                label="New thread"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onNewConversation(room);
+                }}
+              />
+              <MenuItem
+                icon={<History className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                label={`Threads (${threadRooms.length})`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setHistoryOpen(true);
+                }}
+              />
+              {onOpenKnowledge && (
+                <MenuItem
+                  icon={<BookOpen className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                  label="Memory & library"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenKnowledge();
+                  }}
+                />
+              )}
+              {isGroup && (
+                <MenuItem
+                  icon={<ArrowRightLeft className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                  label={room.autoRelay ? 'Auto-relay: On' : 'Auto-relay: Off'}
+                  active={room.autoRelay}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onToggleAutoRelay(room);
+                  }}
+                />
+              )}
+
+              <MenuDivider />
+
+              <MenuItem
+                icon={<Eraser className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                label="Clear thread"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setConfirmDeleteThread(null);
+                  setConfirmClearId(room.id);
+                  setHistoryOpen(true);
+                }}
+              />
+              {isDeletableThread(room) && (
+                <MenuItem
+                  icon={<Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                  label="Delete thread"
+                  danger
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmClearId(null);
+                    setConfirmDeleteThread(room);
+                    setHistoryOpen(true);
+                  }}
+                />
+              )}
+            </>
+          ) : (
+            <div className="px-2.5 py-2 text-[12px] text-[var(--text-muted)]">
+              Select a conversation first.
+            </div>
+          )}
+        </PopoverMenu>
       </div>
+
+      {/* Rename dialog */}
+      {renaming && room && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4"
+          onClick={() => setRenaming(false)}
+        >
+          <form
+            className="w-full max-w-[360px] rounded-[18px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-4"
+            style={{ boxShadow: 'var(--shadow-modal)' }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitRenameDialog();
+            }}
+          >
+            <h2 className="font-display text-[16px] font-bold text-[var(--text-primary)]">
+              Rename chat
+            </h2>
+            <input
+              type="text"
+              value={renameDraft}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              autoFocus
+              placeholder="Chat name"
+              className="mt-3 w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2.5 text-[13.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRenaming(false)}
+                className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-4 py-2 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingRename || !renameDraft.trim()}
+                className="rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+              >
+                {savingRename ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
     </header>
   );
 }

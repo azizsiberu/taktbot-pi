@@ -13,8 +13,8 @@ import {
   Paperclip,
   Plus,
   Reply,
-  Shield,
   SlidersHorizontal,
+  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -24,7 +24,6 @@ import type {
   PiModelOption,
   Message,
   MessageAttachment,
-  PermissionMode,
   Room,
 } from '@takt/shared';
 import { isDesktopPointer, shouldSubmitFromEnter } from '../lib/composer-keys';
@@ -92,13 +91,6 @@ interface ComposerDockProps {
   closeActionsTick?: number;
   openActionsTick?: number;
 }
-
-const PERMISSION_LABEL: Record<PermissionMode, string> = {
-  'read-only': 'Plan',
-  workspace: 'Workspace',
-  sandbox: 'Sandbox',
-  full: 'Full',
-};
 
 export function ComposerDock({
   room,
@@ -482,7 +474,7 @@ export function ComposerDock({
                   className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <Paperclip className="h-4 w-4 text-[var(--accent-success)]" strokeWidth={1.6} />
-                  <span>Attach File / Image</span>
+                  <span>Attach file or image</span>
                 </button>
               )}
               {room?.type !== 'direct' && (
@@ -496,7 +488,7 @@ export function ComposerDock({
                   className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <AtSign className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.6} />
-                  <span>Mention Bot (@handle)</span>
+                  <span>Mention a bot</span>
                 </button>
               )}
               <button
@@ -508,7 +500,7 @@ export function ComposerDock({
                 className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <Package className="h-4 w-4 text-[var(--accent-primary)]" strokeWidth={1.6} />
-                <span>Extensions (Skills &amp; MCP)</span>
+                <span>Apps &amp; skills</span>
               </button>
               <button
                 type="button"
@@ -519,7 +511,7 @@ export function ComposerDock({
                 className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <SlidersHorizontal className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.6} />
-                <span>Bot &amp; Session Settings</span>
+                <span>Bot settings</span>
               </button>
             </div>
           </>
@@ -530,7 +522,7 @@ export function ComposerDock({
           <>
             <div className="fixed inset-0 z-20" onClick={() => setModelMenuOpen(false)} />
             <div
-              className="absolute bottom-full left-10 z-30 mb-2 max-h-[340px] w-72 max-w-[calc(100vw-32px)] overflow-y-auto rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
+              className="absolute right-0 bottom-full z-30 mb-2 max-h-[340px] w-72 max-w-[calc(100vw-32px)] overflow-y-auto rounded-[16px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
               style={{ boxShadow: 'var(--shadow-modal)' }}
             >
               <div className="flex items-center justify-between px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
@@ -614,7 +606,7 @@ export function ComposerDock({
               void handleFilesSelected(list);
             }
           }}
-          className={`overflow-hidden rounded-[20px] border bg-[var(--bg-panel)] transition-colors ${
+          className={`overflow-hidden rounded-[26px] border bg-[var(--bg-panel)] shadow-[var(--shadow-card)] transition-colors ${
             dragActive
               ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] ring-1 ring-[var(--accent-primary-border)]'
               : 'border-[var(--border-strong)] focus-within:border-[var(--accent-primary)]'
@@ -744,8 +736,21 @@ export function ComposerDock({
             </div>
           )}
 
-          {/* Top Row: Text Input */}
-          <div className="px-4 pt-3 pb-1">
+          {/* Composer pill row */}
+          <div className="flex items-end gap-1.5 px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setModelMenuOpen(false);
+                setActionsOpen((v) => !v);
+              }}
+              title="Add attachment or action"
+              aria-label="Add attachment or action"
+              className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <Plus className="h-4 w-4" strokeWidth={1.8} />
+            </button>
+
             <textarea
               ref={textareaRef}
               rows={1}
@@ -766,72 +771,44 @@ export function ComposerDock({
                   ? 'Press Enter to send, Shift+Enter for a new line.'
                   : 'Enter adds a new line. Tap the send button or press Ctrl/Cmd+Enter.'
               }
-              className="max-h-[160px] min-h-[28px] w-full resize-none bg-transparent text-[14.5px] leading-[1.5] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
+              className="max-h-[160px] min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-[9px] text-[14.5px] leading-[1.5] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
             />
-          </div>
 
-          {/* Bottom Toolbar: + | Attach | Model Picker ... Permission | Stop / Send */}
-          <div className="flex items-center justify-between gap-2 px-2.5 pt-1 pb-2.5">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setModelMenuOpen(false);
-                  setActionsOpen((v) => !v);
-                }}
-                title="Quick actions"
-                aria-label="Quick actions"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.75} />
-              </button>
-
-              {onUploadFiles && (
-                <button
-                  type="button"
-                  disabled={!room || uploading}
-                  onClick={() => fileInputRef.current?.click()}
-                  title="Attach file or image (or Paste Ctrl+V / Drag & Drop)"
-                  aria-label="Attach file or image"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
-                >
-                  <Paperclip className="h-4 w-4" strokeWidth={1.7} />
-                </button>
-              )}
-
+            <div className="mb-0.5 flex shrink-0 items-center gap-1">
               {activeBot && (
-                <button
-                  type="button"
-                  disabled={updatingModel}
-                  onClick={() => {
-                    setActionsOpen(false);
-                    setModelMenuOpen((v) => !v);
-                  }}
-                  title={`Switch model for ${activeBot.name}`}
-                  className="inline-flex max-w-[230px] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50 sm:max-w-[300px]"
-                >
-                  <span className="truncate">{activeModelLabel}</span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${
-                      modelMenuOpen ? 'rotate-180' : ''
-                    }`}
-                    strokeWidth={1.7}
-                  />
-                </button>
-              )}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              {activeBot && (
-                <button
-                  type="button"
-                  onClick={onToggleInspector}
-                  title={`Permission policy: ${activeBot.permissionMode} (click to open bot settings)`}
-                  className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:inline-flex"
-                >
-                  <Shield className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  <span>{PERMISSION_LABEL[activeBot.permissionMode]}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={updatingModel}
+                    onClick={() => {
+                      setActionsOpen(false);
+                      setModelMenuOpen((v) => !v);
+                    }}
+                    title={`Switch model for ${activeBot.name}`}
+                    className="hidden max-w-[180px] items-center gap-1 rounded-full px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50 sm:inline-flex"
+                  >
+                    <span className="truncate">{activeModelLabel}</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${
+                        modelMenuOpen ? 'rotate-180' : ''
+                      }`}
+                      strokeWidth={1.7}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updatingModel}
+                    onClick={() => {
+                      setActionsOpen(false);
+                      setModelMenuOpen((v) => !v);
+                    }}
+                    title={`Switch model for ${activeBot.name}`}
+                    aria-label="Switch model"
+                    className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50 sm:hidden"
+                  >
+                    <Sparkles className="h-4 w-4" strokeWidth={1.7} />
+                  </button>
+                </>
               )}
 
               {roomActiveRuns.length > 0 && (
@@ -840,7 +817,7 @@ export function ComposerDock({
                   onClick={() => onCancelRun(roomActiveRuns[0].runId)}
                   title="Stop running process"
                   aria-label="Stop"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--accent-danger)]/40 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)] transition-opacity hover:opacity-85"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--accent-danger)]/40 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)] transition-opacity hover:opacity-85"
                 >
                   <Square className="h-3 w-3 fill-current" />
                 </button>
@@ -851,7 +828,7 @@ export function ComposerDock({
                 onClick={submit}
                 disabled={!canSend}
                 aria-label="Send message"
-                className={`flex h-8 w-8 items-center justify-center rounded-full transition-all ${
+                className={`flex h-9 w-9 items-center justify-center rounded-full transition-all ${
                   canSend
                     ? 'bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-primary-hover)]'
                     : 'cursor-not-allowed bg-[var(--bg-elevated)] text-[var(--text-muted)]'

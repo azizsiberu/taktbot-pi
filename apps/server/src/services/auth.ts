@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
-import { count, eq } from 'drizzle-orm';
+import { and, count, eq, lt } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { AuthStatusResponse, AuthUser } from '@takt/shared';
+import type { AuthSessionInfo, AuthStatusResponse, AuthUser } from '@takt/shared';
 import type { ServerConfig } from '../config.js';
 import type { TaktDb } from '../db/index.js';
-import { appMeta, users, type UserRow } from '../db/schema.js';
+import { appMeta, authSessions, users, type UserRow } from '../db/schema.js';
 
 const COOKIE_NAME = 'takt_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
@@ -57,13 +57,16 @@ export function getOrCreateSessionSecret(db: TaktDb, config: ServerConfig): stri
   return generated;
 }
 
-function signSessionToken(userId: string, secret: string): string {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, v: 1 })).toString('base64url');
+function signSessionToken(userId: string, sid: string | null, secret: string): string {
+  const payload = Buffer.from(JSON.stringify({ uid: userId, sid, v: 1 })).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifySessionToken(token: string, secret: string): string | null {
+function verifySessionToken(
+  token: string,
+  secret: string
+): { uid: string; sid: string | null } | null {
   const dot = token.indexOf('.');
   if (dot === -1) return null;
   const payload = token.slice(0, dot);
@@ -73,11 +76,87 @@ function verifySessionToken(token: string, secret: string): string | null {
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
       uid?: string;
+      sid?: string | null;
     };
-    return typeof parsed.uid === 'string' ? parsed.uid : null;
+    if (typeof parsed.uid !== 'string') return null;
+    return { uid: parsed.uid, sid: typeof parsed.sid === 'string' ? parsed.sid : null };
   } catch {
     return null;
   }
+}
+
+export function getCurrentSessionId(c: Context, sessionSecret: string): string | null {
+  const cookieVal = getCookie(c, COOKIE_NAME);
+  if (!cookieVal) return null;
+  const parsed = verifySessionToken(cookieVal, sessionSecret);
+  return parsed?.sid ?? null;
+}
+
+function createSession(db: TaktDb, userId: string, userAgent: string): string {
+  const id = `ses_${crypto.randomUUID().slice(0, 16)}`;
+  const now = new Date().toISOString();
+  const cutoff = new Date(Date.now() - SESSION_TTL_SECONDS * 1000).toISOString();
+  db.delete(authSessions).where(lt(authSessions.createdAt, cutoff)).run();
+  db.insert(authSessions)
+    .values({ id, userId, userAgent: userAgent.slice(0, 240), createdAt: now, lastSeenAt: now })
+    .run();
+  return id;
+}
+
+export function listUserSessions(
+  db: TaktDb,
+  userId: string,
+  currentSessionId: string | null
+): AuthSessionInfo[] {
+  const rows = db.select().from(authSessions).where(eq(authSessions.userId, userId)).all();
+  return rows
+    .map((row) => ({
+      id: row.id,
+      userAgent: row.userAgent,
+      createdAt: row.createdAt,
+      lastSeenAt: row.lastSeenAt,
+      current: Boolean(currentSessionId && row.id === currentSessionId),
+    }))
+    .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+}
+
+export function revokeUserSession(db: TaktDb, userId: string, sessionId: string): void {
+  db.delete(authSessions)
+    .where(and(eq(authSessions.userId, userId), eq(authSessions.id, sessionId)))
+    .run();
+}
+
+export function revokeOtherUserSessions(
+  db: TaktDb,
+  userId: string,
+  keepSessionId: string | null
+): void {
+  const rows = db.select().from(authSessions).where(eq(authSessions.userId, userId)).all();
+  for (const row of rows) {
+    if (row.id !== keepSessionId) {
+      db.delete(authSessions).where(eq(authSessions.id, row.id)).run();
+    }
+  }
+}
+
+export function verifyUserPassword(
+  c: Context,
+  db: TaktDb,
+  config: ServerConfig,
+  sessionSecret: string,
+  password: string
+): boolean {
+  const { authenticated, user } = resolveAuthenticatedUser(c, db, config, sessionSecret);
+  if (!authenticated || !user) return false;
+  if (user.id === 'env-owner') {
+    return Boolean(
+      (config.authPassword && safeEqual(password, config.authPassword)) ||
+        (config.authToken && safeEqual(password, config.authToken))
+    );
+  }
+  const row = db.select().from(users).where(eq(users.id, user.id)).get();
+  if (!row) return false;
+  return verifyPassword(password, row.passwordHash);
 }
 
 export function getOwnerCount(db: TaktDb): number {
@@ -127,8 +206,26 @@ export function resolveAuthenticatedUser(
   // 2. Signed HttpOnly session cookie
   const cookieVal = getCookie(c, COOKIE_NAME);
   if (cookieVal) {
-    const uid = verifySessionToken(cookieVal, sessionSecret);
+    const parsedToken = verifySessionToken(cookieVal, sessionSecret);
+    const uid = parsedToken?.uid ?? null;
     if (uid) {
+      if (parsedToken?.sid) {
+        const sessionRow = db
+          .select()
+          .from(authSessions)
+          .where(eq(authSessions.id, parsedToken.sid))
+          .get();
+        if (!sessionRow || sessionRow.userId !== uid) {
+          return { authenticated: false, user: null };
+        }
+        const lastSeenMs = Date.parse(sessionRow.lastSeenAt);
+        if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > 60_000) {
+          db.update(authSessions)
+            .set({ lastSeenAt: new Date().toISOString() })
+            .where(eq(authSessions.id, parsedToken.sid))
+            .run();
+        }
+      }
       if (uid === 'env-owner') {
         return {
           authenticated: true,
@@ -294,16 +391,30 @@ export function authenticateLogin(
   return null;
 }
 
-export function setAuthCookie(c: Context, userId: string, sessionSecret: string): void {
-  setCookie(c, COOKIE_NAME, signSessionToken(userId, sessionSecret), {
+export function setAuthCookie(
+  c: Context,
+  db: TaktDb,
+  userId: string,
+  sessionSecret: string,
+  userAgent = ''
+): string {
+  const sid = createSession(db, userId, userAgent);
+  setCookie(c, COOKIE_NAME, signSessionToken(userId, sid, sessionSecret), {
     httpOnly: true,
     sameSite: 'Lax',
     secure: isRequestHttps(c),
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
   });
+  return sid;
 }
 
-export function clearAuthCookie(c: Context): void {
+export function clearAuthCookie(c: Context, db?: TaktDb, sessionSecret?: string): void {
+  if (db && sessionSecret) {
+    const sid = getCurrentSessionId(c, sessionSecret);
+    if (sid) {
+      db.delete(authSessions).where(eq(authSessions.id, sid)).run();
+    }
+  }
   deleteCookie(c, COOKIE_NAME, { path: '/' });
 }

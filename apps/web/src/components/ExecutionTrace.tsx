@@ -29,7 +29,7 @@ export const ExecutionTrace = memo(function ExecutionTrace({
 
   const summaryLabel = runningTrace
     ? `${describeToolTraceActivity(runningTrace)}…`
-    : `Execution Trace · ${traces.length} ${traces.length === 1 ? 'tool call' : 'tool calls'}`;
+    : `Used ${traces.length} ${traces.length === 1 ? 'tool' : 'tools'}`;
 
   return (
     <div className="mb-1 flex w-full min-w-0 max-w-full flex-col gap-1.5">
@@ -44,7 +44,7 @@ export const ExecutionTrace = memo(function ExecutionTrace({
               className={`h-3.5 w-3.5 transition-transform duration-150 ${showThoughts ? 'rotate-90' : ''}`}
               strokeWidth={1.6}
             />
-            <span>Reasoning trace</span>
+            <span>Thinking</span>
             {isStreaming && !traces.length && (
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-takt-pulse" />
             )}
@@ -68,7 +68,7 @@ export const ExecutionTrace = memo(function ExecutionTrace({
       )}
 
       {traces.length > 0 && (
-        <div className="w-full min-w-0 max-w-full overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]">
+        <div className="w-full min-w-0 max-w-full overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}

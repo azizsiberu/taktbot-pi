@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'dark' | 'light';
+export type ChatAccentMode = 'brand' | 'bot';
 
 const STORAGE_KEY = 'takt.theme';
 const THEME_CHANGE_EVENT = 'takt:theme-change';
+const CHAT_ACCENT_KEY = 'takt.chatAccent';
+const CHAT_ACCENT_CHANGE_EVENT = 'takt:chat-accent-change';
 
 function getSystemTheme(): ResolvedTheme {
   if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
@@ -107,4 +110,47 @@ export function useTheme(): {
   };
 
   return { mode, resolved, setMode };
+}
+
+export function getChatAccentMode(): ChatAccentMode {
+  if (typeof window === 'undefined') return 'brand';
+  try {
+    return window.localStorage.getItem(CHAT_ACCENT_KEY) === 'bot' ? 'bot' : 'brand';
+  } catch {
+    return 'brand';
+  }
+}
+
+export function setChatAccentMode(mode: ChatAccentMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CHAT_ACCENT_KEY, mode);
+  } catch {
+    // Ignore storage errors
+  }
+  window.dispatchEvent(new CustomEvent(CHAT_ACCENT_CHANGE_EVENT, { detail: { mode } }));
+}
+
+export function useChatAccent(): {
+  mode: ChatAccentMode;
+  setMode: (next: ChatAccentMode) => void;
+} {
+  const [mode, setModeState] = useState<ChatAccentMode>(() => getChatAccentMode());
+
+  useEffect(() => {
+    const sync = () => setModeState(getChatAccentMode());
+    window.addEventListener(CHAT_ACCENT_CHANGE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(CHAT_ACCENT_CHANGE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  const setMode = (next: ChatAccentMode) => {
+    setModeState(next);
+    setChatAccentMode(next);
+  };
+
+  return { mode, setMode };
 }

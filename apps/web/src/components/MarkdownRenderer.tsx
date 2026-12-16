@@ -290,7 +290,7 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-3 w-full min-w-0 max-w-full overflow-hidden rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-code)]">
+      <div className="my-3 w-full min-w-0 max-w-full overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-code)]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-code-header)] px-3 py-1.5">
         <div className="flex items-center gap-2">
           <span className="font-mono-tabular text-[11px] uppercase tracking-[0.04em] text-[var(--text-secondary)]">
@@ -363,7 +363,7 @@ function CodeBlock({
       ) : html ? (
         <div className="takt-shiki max-w-full overflow-x-auto" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre className="m-0 max-w-full overflow-x-auto bg-[#0E0E0E] px-4 py-3.5 font-mono-tabular text-[12.5px] leading-[1.55] text-[#DCDCDC]">
+          <pre className="m-0 max-w-full overflow-x-auto bg-[var(--bg-code)] px-4 py-4 font-mono-tabular text-[12.5px] leading-[1.55] text-[var(--text-primary)]">
           <code>{code}</code>
         </pre>
       )}

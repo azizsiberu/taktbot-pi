@@ -39,6 +39,9 @@ import { MessageStream } from './components/MessageStream';
 import { ComposerDock } from './components/ComposerDock';
 import { RightInspector } from './components/RightInspector';
 import { CommandPalette } from './components/CommandPalette';
+import { Sheet } from './components/ui/Sheet';
+import { SettingsModal } from './components/SettingsModal';
+import { AppLockScreen } from './components/AppLockScreen';
 import { BotModal } from './components/BotModal';
 import { RoomModal } from './components/RoomModal';
 import { ExtensionsModal, type ExtensionsTab } from './components/ExtensionsModal';
@@ -94,6 +97,8 @@ export function App() {
   });
   // Hidden by default for a clean, approachable chat experience (toggle via header pill or Cmd+I)
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appLocked, setAppLocked] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [botModalState, setBotModalState] = useState<{ open: boolean; bot: Bot | null }>({
     open: false,
@@ -183,9 +188,21 @@ export function App() {
     []
   );
 
+  useEffect(() => {
+    if (authState !== 'ready') return;
+    try {
+      const enabled = window.localStorage.getItem('takt.appLock') === '1';
+      const unlocked = window.sessionStorage.getItem('takt.unlocked') === '1';
+      setAppLocked(enabled && !unlocked);
+    } catch {
+      setAppLocked(false);
+    }
+  }, [authState]);
+
   const overlayKey = [
     mobileMenuOpen ? 'mobile-menu' : '',
     inspectorOpen ? 'inspector' : '',
+    settingsOpen ? 'settings' : '',
     paletteOpen ? 'palette' : '',
     botModalState.open ? 'bot' : '',
     extensionsModal.open ? 'extensions' : '',
@@ -211,6 +228,7 @@ export function App() {
       const open = new Set(overlays);
       setMobileMenuOpen(open.has('mobile-menu'));
       setInspectorOpen(open.has('inspector'));
+      setSettingsOpen(open.has('settings'));
       setPaletteOpen(open.has('palette'));
       setBotModalState((prev) => (prev.open === open.has('bot') ? prev : { ...prev, open: open.has('bot') }));
       setExtensionsModal((prev) =>
@@ -1779,6 +1797,7 @@ export function App() {
         onOpenBranding={() => setBrandingModalOpen(true)}
         onLogout={() => void handleLogout()}
         onOpenCommandPalette={() => setPaletteOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <main
@@ -1833,6 +1852,8 @@ export function App() {
           onDeleteConversation={handleDeleteConversation}
           onSetMainConversation={handleSetMainConversation}
           onClearConversation={handleClearConversation}
+          onEditBot={(bot) => setBotModalState({ open: true, bot })}
+          onOpenKnowledge={() => setKnowledgeModal({ open: true })}
         />
 
         <ConnectionWarningBanner
@@ -1936,52 +1957,57 @@ export function App() {
         />
       </main>
 
-      <AnimatePresence initial={false}>
-        {inspectorOpen && (
-          <RightInspector
-            bot={selectedBot}
-            room={activeRoom}
-            workspaceMeta={workspaceMeta}
-            agentRuntime="pi"
-            models={piModels}
-            piModels={piModels}
-            providerStatus={
-              health?.agentRuntime === 'pi'
-                ? { connected: health.providersConnected, total: health.providersTotal }
-                : undefined
+      <Sheet
+        open={inspectorOpen}
+        onClose={() => setInspectorOpen(false)}
+        side="right"
+        widthClass="w-[360px] max-w-[92vw]"
+        ariaLabel="Bot profile"
+      >
+        <RightInspector
+          bot={selectedBot}
+          room={activeRoom}
+          workspaceMeta={workspaceMeta}
+          agentRuntime="pi"
+          models={piModels}
+          piModels={piModels}
+          providerStatus={
+            health?.agentRuntime === 'pi'
+              ? { connected: health.providersConnected, total: health.providersTotal }
+              : undefined
+          }
+          usage={usage}
+          activeRuns={activeRuns}
+          memoryRefreshTick={memoryRefreshTick}
+          onCloseMobile={() => setInspectorOpen(false)}
+          onEditBot={(bot) => setBotModalState({ open: true, bot })}
+          onOpenExtensions={(tab) => setExtensionsModal({ open: true, tab })}
+          onOpenProviders={() => setConnectionModalOpen(true)}
+          onOpenKnowledge={(opts) => {
+            if (opts?.entryId) {
+              setKnowledgeModal({ open: true, entryId: opts.entryId });
+            } else if (opts?.createNew) {
+              setKnowledgeModal({
+                open: true,
+                draft: {
+                  scope: activeRoom?.type === 'group' ? 'room' : 'bot',
+                  roomId: activeRoom?.id ?? null,
+                  botId: selectedBot?.id ?? null,
+                  pinned: true,
+                },
+              });
+            } else {
+              setKnowledgeModal({ open: true });
             }
-            usage={usage}
-            activeRuns={activeRuns}
-            memoryRefreshTick={memoryRefreshTick}
-            onCloseMobile={() => setInspectorOpen(false)}
-            onEditBot={(bot) => setBotModalState({ open: true, bot })}
-            onOpenExtensions={(tab) => setExtensionsModal({ open: true, tab })}
-            onOpenProviders={() => setConnectionModalOpen(true)}
-            onOpenKnowledge={(opts) => {
-              if (opts?.entryId) {
-                setKnowledgeModal({ open: true, entryId: opts.entryId });
-              } else if (opts?.createNew) {
-                setKnowledgeModal({
-                  open: true,
-                  draft: {
-                    scope: activeRoom?.type === 'group' ? 'room' : 'bot',
-                    roomId: activeRoom?.id ?? null,
-                    botId: selectedBot?.id ?? null,
-                    pinned: true,
-                  },
-                });
-              } else {
-                setKnowledgeModal({ open: true });
-              }
-            }}
-            onOpenUsage={() => setUsageModalOpen(true)}
-            onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
-            onQuickUpdateBot={handleUpdateBot}
-            onResetSession={handleResetSession}
-            onCancelRun={(runId) => void handleCancelRun(runId)}
-          />
-        )}
-      </AnimatePresence>
+          }}
+          onOpenUsage={() => setUsageModalOpen(true)}
+          onOpenRoutines={() => setRoutinesModalOpen(true)}
+          onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
+          onQuickUpdateBot={handleUpdateBot}
+          onResetSession={handleResetSession}
+          onCancelRun={(runId) => void handleCancelRun(runId)}
+        />
+      </Sheet>
 
       <AnimatePresence>
         {paletteOpen && (
@@ -2004,6 +2030,34 @@ export function App() {
             onOpenBranding={() => setBrandingModalOpen(true)}
             onToggleInspector={() => setInspectorOpen((v) => !v)}
             onCancelRun={(runId) => void handleCancelRun(runId)}
+          />
+        )}
+
+        {settingsOpen && (
+          <SettingsModal
+            currentUser={currentUser}
+            branding={branding}
+            health={health}
+            onClose={() => setSettingsOpen(false)}
+            onOpenRoutines={() => setRoutinesModalOpen(true)}
+            onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
+            onOpenSecrets={() => setSecretsModalOpen(true)}
+            onOpenProviders={() => setConnectionModalOpen(true)}
+            onOpenUsage={() => setUsageModalOpen(true)}
+            onOpenBranding={() => setBrandingModalOpen(true)}
+            onLogout={() => {
+              setSettingsOpen(false);
+              void handleLogout();
+            }}
+            onLockNow={() => {
+              setSettingsOpen(false);
+              try {
+                window.sessionStorage.removeItem('takt.unlocked');
+              } catch {
+                // ignore storage errors
+              }
+              setAppLocked(true);
+            }}
           />
         )}
 
@@ -2089,6 +2143,10 @@ export function App() {
             runtimeAvailable={health?.agentAvailable ?? true}
             providersConnected={health?.providersConnected ?? 0}
             providersTotal={health?.providersTotal ?? 0}
+            onOpenProviders={() => {
+              setExtensionsModal({ open: false, tab: 'plugins-mcp' });
+              setConnectionModalOpen(true);
+            }}
             onClose={() => setExtensionsModal({ open: false, tab: 'plugins-mcp' })}
             onBotWorkspaceUpdated={(botId, next) => {
               if (botId === selectedBot?.id) {
@@ -2106,6 +2164,20 @@ export function App() {
           />
         )}
       </AnimatePresence>
+
+      {appLocked && (
+        <AppLockScreen
+          branding={branding}
+          onUnlock={() => {
+            try {
+              window.sessionStorage.setItem('takt.unlocked', '1');
+            } catch {
+              // ignore storage errors
+            }
+            setAppLocked(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ArrowRight, Loader2, MessageCircle } from 'lucide-react';
 import type { Bot, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
 import { distanceFromBottom, isNearBottom } from '../lib/scroll-follow';
+import { useChatAccent } from '../lib/theme';
 import { BotAvatar } from './BotAvatar';
 import { LiveActivityIndicator } from './LiveActivityIndicator';
 import { MessageBlock } from './MessageBlock';
@@ -70,6 +71,14 @@ export const MessageStream = memo(function MessageStream({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [showJump, setShowJump] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const { mode: chatAccentMode } = useChatAccent();
+
+  const roomAccentBot = room?.defaultBotId
+    ? botsById.get(room.defaultBotId)
+    : room?.participantBotIds?.[0]
+      ? botsById.get(room.participantBotIds[0])
+      : undefined;
+  const userBubbleColor = chatAccentMode === 'bot' ? roomAccentBot?.color : undefined;
 
   const roomMessages = useMemo(
     () => (room ? messages.filter((m) => m.roomId === room.id) : []),
@@ -195,8 +204,16 @@ export const MessageStream = memo(function MessageStream({
 
   if (!room) {
     return (
-      <div className="flex flex-1 items-center justify-center px-6">
-        <p className="text-[13.5px] text-[var(--text-muted)]">Select a bot or group to start chatting.</p>
+      <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-secondary)]">
+          <MessageCircle className="h-5 w-5" strokeWidth={1.7} />
+        </div>
+        <p className="font-display text-[17px] font-bold text-[var(--text-primary)]">
+          Start a conversation
+        </p>
+        <p className="mt-1 max-w-[320px] text-[13px] leading-[1.55] text-[var(--text-secondary)]">
+          Pick a bot or room from the sidebar to start chatting.
+        </p>
       </div>
     );
   }
@@ -238,33 +255,42 @@ export const MessageStream = memo(function MessageStream({
             <div className="h-20 w-4/5 animate-pulse rounded-[18px] bg-[var(--bg-elevated)]" />
           </div>
         ) : roomMessages.length === 0 ? (
-          <div className="flex flex-col items-center py-12 text-center sm:py-20">
-            <BotAvatar
-              id={isGroup && !isChief ? room.id : defaultBot?.id ?? room.id}
-              name={defaultBot?.name ?? room.title}
-              color={defaultBot?.color ?? '#0099FF'}
-              isChief={isChief}
-              isGroup={isGroup && !isChief}
-              size={64}
-            />
-            <h2 className="mt-4 font-display text-[22px] font-bold text-[var(--text-primary)]">
+          <div className="flex flex-col items-center px-2 py-10 text-center sm:py-16">
+            <div className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-2 shadow-[var(--shadow-card)]">
+              <BotAvatar
+                id={isGroup && !isChief ? room.id : defaultBot?.id ?? room.id}
+                name={defaultBot?.name ?? room.title}
+                color={defaultBot?.color ?? '#0099FF'}
+                isChief={isChief}
+                isGroup={isGroup && !isChief}
+                size={60}
+              />
+            </div>
+            <h2 className="mt-4 font-display text-[24px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
               {isChief ? 'Chief of Staff' : room.type === 'direct' ? defaultBot?.name ?? room.title : room.title}
             </h2>
-            <p className="mt-1.5 max-w-[440px] text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
+            <p className="mt-1.5 max-w-[420px] text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
               {isChief
                 ? 'Your primary assistant - can recruit new bots, install skills & plugins, and coordinate your whole team.'
                 : defaultBot?.tagline || 'Send any message to start the conversation.'}
             </p>
 
-            <div className="mt-7 flex w-full max-w-[520px] flex-col gap-2">
+            <div className="mt-8 flex w-full max-w-[520px] flex-col gap-2">
+              <span className="px-1 text-left text-[11.5px] font-semibold text-[var(--text-muted)]">
+                Try asking
+              </span>
               {starterPrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => onQuickPrompt(prompt)}
-                  className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2.5 text-left text-[13px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  className="group flex w-full items-center justify-between gap-3 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-3 text-left text-[13px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 >
-                  {prompt}
+                  <span>{prompt}</span>
+                  <ArrowRight
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent-primary)]"
+                    strokeWidth={1.8}
+                  />
                 </button>
               ))}
             </div>
@@ -315,6 +341,7 @@ export const MessageStream = memo(function MessageStream({
                     replyToBot={replyBot}
                     highlighted={highlightedId === msg.id}
                     isGroupRoom={isGroup}
+                    userBubbleColor={userBubbleColor}
                     onSelectBot={onSelectBot}
                     onCancelRun={onCancelRun}
                     onQuickPrompt={onQuickPrompt}

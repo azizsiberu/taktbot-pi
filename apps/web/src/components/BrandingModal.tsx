@@ -203,7 +203,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--bg-hover)] text-[#7CC8FF]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[16px] bg-[var(--bg-hover)] text-[var(--accent-primary)]">
               <Palette className="h-4 w-4" strokeWidth={1.7} />
             </div>
             <div>
@@ -251,7 +251,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               </div>
 
               {/* Sidebar Header Mockup */}
-              <div className="inline-flex items-center gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1.5">
+              <div className="inline-flex items-center gap-2 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1.5">
                 {renderPreviewIcon(20)}
                 <span className="font-display text-[15px] font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
                   {displayName}
@@ -271,7 +271,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               onChange={(e) => setAppName(e.target.value)}
               maxLength={40}
               placeholder="Takt"
-              className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13.5px] text-[var(--text-primary)] placeholder-[#555555] focus:border-[#4285F4] focus:outline-none"
+              className="w-full rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
           </div>
 
@@ -292,9 +292,9 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-active)]"
+                  className="inline-flex items-center gap-1.5 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-active)]"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
+                  <Upload className="h-3.5 w-3.5 text-[var(--accent-primary)]" strokeWidth={1.7} />
                   <span>Upload Image</span>
                 </button>
               </div>
@@ -312,12 +312,12 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                 }}
                 className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
                   iconType === 'default'
-                    ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] ring-1 ring-[var(--accent-primary)]'
                     : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 {iconType === 'default' && (
-                  <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#4285F4] text-white">
+                  <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white">
                     <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
                   </span>
                 )}
@@ -340,19 +340,19 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                   }}
                   className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
                     iconType === 'custom'
-                      ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] ring-1 ring-[var(--accent-primary)]'
                       : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   {iconType === 'custom' && (
-                    <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#4285F4] text-white">
+                    <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white">
                       <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
                     </span>
                   )}
                   <img
                     src={customPreviewUrl}
                     alt="Custom favicon"
-                    className="h-11 w-11 rounded-[10px] object-cover"
+                    className="h-11 w-11 rounded-[16px] object-cover"
                   />
                   <div className="leading-tight">
                     <div className="text-[11.5px] font-semibold text-[var(--text-primary)]">Custom</div>
@@ -375,12 +375,12 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                     }}
                     className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
                       active
-                        ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] ring-1 ring-[var(--accent-primary)]'
                         : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     {active && (
-                      <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#4285F4] text-white">
+                      <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white">
                         <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
                       </span>
                     )}
@@ -404,7 +404,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
           </div>
 
           {error && (
-            <div className="rounded-[8px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] px-3 py-2 text-[12px] text-[#E68A87]">
+            <div className="rounded-[14px] border border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] px-3 py-2 text-[12px] text-[var(--accent-danger)]">
               {error}
             </div>
           )}
@@ -416,7 +416,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
             type="button"
             onClick={handleReset}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-[14px] px-2.5 py-1.5 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] disabled:opacity-40"
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.7} />
             <span>Reset Default</span>
@@ -427,7 +427,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-3.5 py-2 text-[13px] font-medium text-[#D6D6D6] transition-colors hover:bg-[var(--bg-active)] disabled:opacity-40"
+              className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-3.5 py-2 text-[13px] font-medium text-[#D6D6D6] transition-colors hover:bg-[var(--bg-active)] disabled:opacity-40"
             >
               Cancel
             </button>
@@ -435,7 +435,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               type="button"
               onClick={() => void handleSave()}
               disabled={saving}
-              className="rounded-[8px] bg-[#4285F4] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-40"
+              className="rounded-[14px] bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-40"
             >
               {saving ? 'Saving…' : 'Save'}
             </button>

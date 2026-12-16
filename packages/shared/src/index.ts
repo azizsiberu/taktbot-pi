@@ -192,6 +192,19 @@ export interface BotWorkspaceMeta {
   rulesFile: string | null;
 }
 
+export type BotLibraryKind = 'media' | 'link' | 'file';
+
+export interface BotLibraryItem {
+  id: string;
+  kind: BotLibraryKind;
+  name: string;
+  url?: string;
+  subtitle?: string;
+  roomId?: string | null;
+  roomTitle?: string | null;
+  createdAt: string;
+}
+
 export type WorkspaceFileKind = 'markdown' | 'code' | 'text' | 'image' | 'pdf' | 'binary';
 
 export interface WorkspaceFilePreview {
@@ -476,6 +489,20 @@ export interface AuthUser {
   username: string;
   role: 'owner';
   createdAt: string;
+}
+
+export interface UserPreferences {
+  notifyReplies: boolean;
+  notifyRoutines: boolean;
+  notifyMentions: boolean;
+}
+
+export interface AuthSessionInfo {
+  id: string;
+  userAgent: string;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
 }
 
 export interface AuthStatusResponse {

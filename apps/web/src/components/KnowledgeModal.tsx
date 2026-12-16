@@ -401,7 +401,7 @@ export function KnowledgeModal({
   const scopeBadge = (entry: MemoryEntry) => {
     if (entry.scope === 'global') {
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-[rgba(0,153,255,0.14)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#8CCBFF]">
+        <span className="inline-flex items-center gap-1 rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--accent-primary)]">
           <Globe className="h-2.5 w-2.5" strokeWidth={1.7} />
           Global
         </span>
@@ -411,7 +411,7 @@ export function KnowledgeModal({
       const r = entry.roomId ? roomsById.get(entry.roomId) : null;
       const label = r ? (r.type === 'group' ? `#${r.title}` : r.title) : 'Room';
       return (
-        <span className="inline-flex max-w-[130px] items-center gap-1 truncate rounded bg-[rgba(139,224,164,0.13)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#9BE5B0]">
+        <span className="inline-flex max-w-[130px] items-center gap-1 truncate rounded bg-[var(--accent-success-soft)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--accent-success)]">
           <Hash className="h-2.5 w-2.5 shrink-0" strokeWidth={1.7} />
           <span className="truncate">{label}</span>
         </span>
@@ -419,7 +419,7 @@ export function KnowledgeModal({
     }
     const b = entry.botId ? botsById.get(entry.botId) : null;
     return (
-      <span className="inline-flex items-center gap-1 rounded bg-[rgba(255,193,102,0.14)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#FFD089]">
+      <span className="inline-flex items-center gap-1 rounded bg-[var(--accent-warn-soft)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--accent-warn)]">
         <BotIcon className="h-2.5 w-2.5" strokeWidth={1.7} />
         {b?.handle ?? 'Bot'}
       </span>
@@ -448,7 +448,7 @@ export function KnowledgeModal({
         {/* Modal Header */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.12)] text-[#7CC8FF]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[14px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
               <BookOpen className="h-4 w-4" strokeWidth={1.7} />
             </div>
             <div>
@@ -478,7 +478,7 @@ export function KnowledgeModal({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               title="Import local .md or .txt file"
-              className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1.5 text-[11.5px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1.5 text-[11.5px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
               <Upload className="h-3.5 w-3.5" strokeWidth={1.6} />
               <span className="hidden sm:inline">Upload .md</span>
@@ -488,10 +488,10 @@ export function KnowledgeModal({
               type="button"
               onClick={() => setImportOpen((v) => !v)}
               title="Import Markdown from GitHub or URL"
-              className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2.5 py-1.5 text-[11.5px] transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-[12px] border px-2.5 py-1.5 text-[11.5px] transition-colors ${
                 importOpen
-                  ? 'border-[#0099FF] bg-[rgba(0,153,255,0.16)] text-[#9FD4FF]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-hover)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:text-white'
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-hover)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Link2 className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -503,7 +503,7 @@ export function KnowledgeModal({
                 href={exportAllHref}
                 download
                 title="Export filtered entries as Markdown"
-                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1.5 text-[11.5px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1.5 text-[11.5px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span className="hidden md:inline">Export</span>
@@ -513,7 +513,7 @@ export function KnowledgeModal({
             <button
               type="button"
               onClick={startNewEntry}
-              className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#0099FF] px-3 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#19A3FF]"
+              className="inline-flex items-center gap-1.5 rounded-[12px] bg-[var(--accent-primary)] px-3 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[var(--accent-primary-hover)]"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
               <span>New Note</span>
@@ -523,7 +523,7 @@ export function KnowledgeModal({
               type="button"
               onClick={onClose}
               aria-label="Close modal"
-              className="ml-1 rounded-[7px] p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+              className="ml-1 rounded-[12px] p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" strokeWidth={1.7} />
             </button>
@@ -536,14 +536,14 @@ export function KnowledgeModal({
             onSubmit={handleImportUrl}
             className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-2.5"
           >
-            <Link2 className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.7} />
+            <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={1.7} />
             <input
               type="url"
               value={importUrl}
               onChange={(e) => setImportUrl(e.target.value)}
               placeholder="https://github.com/org/repo/blob/main/docs/ARCHITECTURE.md"
               required
-              className="min-w-[220px] flex-1 rounded-[6px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[#0099FF] focus:outline-none"
+              className="min-w-[220px] flex-1 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
             <span className="text-[11px] text-[var(--text-secondary)]">
               Target scope: <strong className="text-[var(--text-primary)]">{scope}</strong>
@@ -551,7 +551,7 @@ export function KnowledgeModal({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[11.5px] font-medium text-white hover:bg-[#19A3FF] disabled:opacity-50"
+              className="rounded-[12px] bg-[var(--accent-primary)] px-3 py-1.5 text-[11.5px] font-medium text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
             >
               {busy ? 'Importing…' : 'Fetch & Save'}
             </button>
@@ -573,7 +573,7 @@ export function KnowledgeModal({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterTab(tab.id)}
-                className={`rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                className={`rounded-[12px] px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                   filterTab === tab.id
                     ? 'bg-[var(--bg-active)] text-[var(--text-primary)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
@@ -587,7 +587,7 @@ export function KnowledgeModal({
               <select
                 value={filterRoomId}
                 onChange={(e) => setFilterRoomId(e.target.value)}
-                className="ml-1 max-w-[190px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2 py-1 text-[11.5px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
+                className="ml-1 max-w-[190px] rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2 py-1 text-[11.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               >
                 {selectableRooms.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -601,7 +601,7 @@ export function KnowledgeModal({
               <select
                 value={filterBotId}
                 onChange={(e) => setFilterBotId(e.target.value)}
-                className="ml-1 max-w-[160px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2 py-1 text-[11.5px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
+                className="ml-1 max-w-[160px] rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2 py-1 text-[11.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               >
                 {bots.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -614,9 +614,9 @@ export function KnowledgeModal({
             <button
               type="button"
               onClick={() => setPinnedOnly((v) => !v)}
-              className={`ml-1 inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] transition-colors ${
+              className={`ml-1 inline-flex items-center gap-1 rounded-[12px] border px-2 py-1 text-[11px] transition-colors ${
                 pinnedOnly
-                  ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#9FD4FF]'
+                  ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
                   : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -635,13 +635,13 @@ export function KnowledgeModal({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search notes, specs, tags…"
-              className="w-full rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-input)] py-1.5 pr-7 pl-8 text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[#0099FF] focus:outline-none"
+              className="w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] py-1.5 pr-7 pl-8 text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--text-muted)] hover:text-white"
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -662,7 +662,7 @@ export function KnowledgeModal({
                 onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
                 className={`shrink-0 rounded-full px-2 py-0.5 font-mono-tabular text-[10.5px] transition-colors ${
                   selectedTag === tag
-                    ? 'bg-[#0099FF] text-white'
+                    ? 'bg-[var(--accent-primary)] text-white'
                     : 'bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -677,8 +677,8 @@ export function KnowledgeModal({
           <div
             className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 text-[12px] ${
               error
-                ? 'border-[rgba(217,83,79,0.3)] bg-[rgba(217,83,79,0.12)] text-[#F2A3A0]'
-                : 'border-[rgba(0,153,255,0.28)] bg-[rgba(0,153,255,0.1)] text-[#9FD4FF]'
+                ? 'border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]'
+                : 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
             }`}
           >
             <span>{error ?? notice}</span>
@@ -715,7 +715,7 @@ export function KnowledgeModal({
                 <button
                   type="button"
                   onClick={startNewEntry}
-                  className="mt-1 inline-flex items-center gap-1.5 rounded-[7px] bg-[var(--bg-hover)] px-3 py-1.5 text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-active)]"
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-[12px] bg-[var(--bg-hover)] px-3 py-1.5 text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-active)]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Create first note</span>
@@ -760,7 +760,7 @@ export function KnowledgeModal({
                           title={entry.pinned ? 'Unpin from prompt' : 'Pin to prompt'}
                           className={`rounded p-1 transition-colors ${
                             entry.pinned
-                              ? 'text-[#7CC8FF] hover:bg-white/10'
+                              ? 'text-[var(--accent-primary)] hover:bg-white/10'
                               : 'text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-secondary)]'
                           }`}
                         >
@@ -822,13 +822,13 @@ export function KnowledgeModal({
                     <button
                       type="button"
                       onClick={() => setMobileShowDetail(false)}
-                      className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2 py-1 text-[11.5px] text-[var(--text-primary)] md:hidden"
+                      className="inline-flex items-center gap-1 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2 py-1 text-[11.5px] text-[var(--text-primary)] md:hidden"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
                       <span>List</span>
                     </button>
 
-                    <div className="inline-flex rounded-[7px] bg-[var(--bg-input)] p-0.5">
+                    <div className="inline-flex rounded-[12px] bg-[var(--bg-input)] p-0.5">
                       <button
                         type="button"
                         onClick={() => setEditorMode('write')}
@@ -862,7 +862,7 @@ export function KnowledgeModal({
                         <a
                           href={api.exportMemoriesUrl({ id: selectedId })}
                           download
-                          className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1 text-[11.5px] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:text-white"
+                          className="inline-flex items-center gap-1 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1 text-[11.5px] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                         >
                           <Download className="h-3 w-3" strokeWidth={1.6} />
                           <span>.md</span>
@@ -871,7 +871,7 @@ export function KnowledgeModal({
                           type="button"
                           onClick={handleDelete}
                           disabled={busy}
-                          className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] px-2.5 py-1 text-[11.5px] text-[#F0A09E] hover:bg-[rgba(217,83,79,0.2)] disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-[12px] border border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] px-2.5 py-1 text-[11.5px] text-[#F0A09E] hover:bg-[var(--accent-danger-soft)] disabled:opacity-50"
                         >
                           <Trash2 className="h-3 w-3" strokeWidth={1.6} />
                           <span>Delete</span>
@@ -882,7 +882,7 @@ export function KnowledgeModal({
                     <button
                       type="submit"
                       disabled={busy}
-                      className="rounded-[6px] bg-[#0099FF] px-3.5 py-1 text-[12px] font-medium text-white hover:bg-[#19A3FF] disabled:opacity-50"
+                      className="rounded-[12px] bg-[var(--accent-primary)] px-3.5 py-1 text-[12px] font-medium text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
                     >
                       {busy ? 'Saving…' : selectedId && !isCreating ? 'Save Changes' : 'Save Note'}
                     </button>
@@ -901,7 +901,7 @@ export function KnowledgeModal({
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder="e.g. Preferred Tech Stack or Billing Service Spec"
                       required
-                      className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[#0099FF] focus:outline-none"
+                      className="w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                     />
                   </div>
 
@@ -914,7 +914,7 @@ export function KnowledgeModal({
                       value={slug}
                       onChange={(e) => setSlug(e.target.value)}
                       placeholder="auto-from-title"
-                      className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
+                      className="w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                     />
                   </div>
 
@@ -925,7 +925,7 @@ export function KnowledgeModal({
                     <select
                       value={scope}
                       onChange={(e) => setScope(e.target.value as MemoryScope)}
-                      className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
+                      className="w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                     >
                       <option value="global">Global (All bots)</option>
                       <option value="room">Room / Project</option>
@@ -941,7 +941,7 @@ export function KnowledgeModal({
                       <select
                         value={targetRoomId}
                         onChange={(e) => setTargetRoomId(e.target.value)}
-                        className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
+                        className="w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                       >
                         {selectableRooms.map((r) => (
                           <option key={r.id} value={r.id}>
@@ -960,7 +960,7 @@ export function KnowledgeModal({
                       <select
                         value={targetBotId}
                         onChange={(e) => setTargetBotId(e.target.value)}
-                        className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
+                        className="w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                       >
                         {bots.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -980,19 +980,19 @@ export function KnowledgeModal({
                       value={tagsInput}
                       onChange={(e) => setTagsInput(e.target.value)}
                       placeholder="architecture, conventions"
-                      className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
+                      className="w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                     />
                   </div>
 
                   <div className="flex items-end sm:col-span-3">
-                    <label className="flex w-full cursor-pointer items-center gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none hover:border-[var(--border-strong)]">
+                    <label className="flex w-full cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none hover:border-[var(--border-strong)]">
                       <input
                         type="checkbox"
                         checked={pinned}
                         onChange={(e) => setPinned(e.target.checked)}
-                        className="accent-[#0099FF]"
+                        className="accent-[var(--accent-primary)]"
                       />
-                      <Pin className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.6} />
+                      <Pin className="h-3.5 w-3.5 text-[var(--accent-primary)]" strokeWidth={1.6} />
                       <span>Pin to prompt</span>
                     </label>
                   </div>
@@ -1006,10 +1006,10 @@ export function KnowledgeModal({
                       onChange={(e) => setContentMd(e.target.value)}
                       placeholder="Write concise memory facts or full Markdown documentation…"
                       required
-                      className="min-h-[260px] w-full flex-1 resize-y rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 font-mono-tabular text-[12.5px] leading-relaxed text-[#EDEDED] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
+                      className="min-h-[260px] w-full flex-1 resize-y rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 font-mono-tabular text-[12.5px] leading-relaxed text-[#EDEDED] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                     />
                   ) : (
-                    <div className="min-h-[260px] flex-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 text-[13.5px] text-[var(--text-primary)]">
+                    <div className="min-h-[260px] flex-1 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 text-[13.5px] text-[var(--text-primary)]">
                       {contentMd.trim() ? (
                         <MarkdownRenderer content={contentMd} />
                       ) : (

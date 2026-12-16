@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { asc, eq } from 'drizzle-orm';
+import { asc, desc, eq, inArray } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type {
+  BotLibraryItem,
   CreateBotInput,
   McpServerConfig,
   PermissionMode,
@@ -12,7 +13,7 @@ import type {
 } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow } from '../db/index.js';
-import { bots, rooms } from '../db/schema.js';
+import { bots, messages, roomAttachments, rooms } from '../db/schema.js';
 import { ensureRoomRead } from '../services/room-reads.js';
 import { serveFileWithRange } from '../services/attachments.js';
 import {
@@ -67,6 +68,87 @@ export function createBotsRoutes(deps: {
       return c.json({ error: 'Bot not found' }, 404);
     }
     return c.json(inspectBotWorkspace(row.id, row.cwd));
+  });
+
+  // Aggregated library for a bot: attachments and links shared in its rooms.
+  app.get('/:id/library', (c) => {
+    const id = c.req.param('id');
+    const row = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const botRooms = deps.db
+      .select()
+      .from(rooms)
+      .all()
+      .filter(
+        (r) => r.defaultBotId === id || r.participantBotIdsJson.includes(`"${id}"`)
+      );
+    const roomById = new Map(botRooms.map((r) => [r.id, r]));
+    const roomIds = botRooms.map((r) => r.id);
+    const items: BotLibraryItem[] = [];
+
+    if (roomIds.length > 0) {
+      const attachments = deps.db
+        .select()
+        .from(roomAttachments)
+        .where(inArray(roomAttachments.roomId, roomIds))
+        .all();
+      for (const att of attachments) {
+        const room = roomById.get(att.roomId);
+        const isMedia = att.kind === 'image' || att.kind === 'video' || att.kind === 'audio';
+        items.push({
+          id: `att:${att.id}`,
+          kind: isMedia ? 'media' : 'file',
+          name: att.name,
+          url: `/api/rooms/${encodeURIComponent(att.roomId)}/attachments/${encodeURIComponent(att.id)}`,
+          subtitle: att.kind,
+          roomId: att.roomId,
+          roomTitle: room?.title ?? null,
+          createdAt: att.createdAt,
+        });
+      }
+
+      const msgRows = deps.db
+        .select()
+        .from(messages)
+        .where(inArray(messages.roomId, roomIds))
+        .orderBy(desc(messages.createdAt))
+        .all();
+      const urlPattern = /https?:\/\/[^\s<>()"'\]]+/g;
+      const seenLinks = new Set<string>();
+      for (const msg of msgRows) {
+        const room = roomById.get(msg.roomId);
+        const matches = msg.contentMd.match(urlPattern) ?? [];
+        matches.forEach((raw, idx) => {
+          const url = raw.replace(/[.,!?;:]+$/, '');
+          if (!url) return;
+          const dedupeKey = `${msg.roomId}|${url}`;
+          if (seenLinks.has(dedupeKey)) return;
+          seenLinks.add(dedupeKey);
+          let host = url;
+          try {
+            host = new URL(url).hostname.replace(/^www\./, '');
+          } catch {
+            // keep raw url as name
+          }
+          items.push({
+            id: `link:${msg.id}:${idx}`,
+            kind: 'link',
+            name: host,
+            url,
+            subtitle: url,
+            roomId: msg.roomId,
+            roomTitle: room?.title ?? null,
+            createdAt: msg.createdAt,
+          });
+        });
+      }
+    }
+
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return c.json({ items });
   });
 
   // Safe workspace document preview & raw download (strictly confined inside botsDir)
