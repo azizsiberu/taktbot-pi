@@ -1,4 +1,10 @@
-﻿export type PermissionMode = 'read-only' | 'workspace' | 'sandbox' | 'full';
+﻿export * from './pi-model-capabilities.js';
+import type {
+  PiModelCapabilitySource,
+  PiModelInputModality,
+} from './pi-model-capabilities.js';
+
+export type PermissionMode = 'read-only' | 'workspace' | 'sandbox' | 'full';
 
 export type RoomType = 'direct' | 'group';
 
@@ -77,11 +83,34 @@ export type PiCustomApiType =
 export interface PiCustomEndpointModelInput {
   id: string;
   name?: string;
+  input?: PiModelInputModality[];
+  reasoning?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+  detectionSource?: PiModelCapabilitySource;
 }
 
 export interface PiCustomEndpointModel {
   id: string;
   name: string;
+  input: PiModelInputModality[];
+  reasoning: boolean;
+  contextWindow: number;
+  maxTokens: number;
+  detectionSource?: PiModelCapabilitySource;
+}
+
+export interface PiCustomDiscoverInput {
+  baseUrl: string;
+  apiType: PiCustomApiType;
+  apiKey?: string;
+  providerId?: string;
+}
+
+export interface PiCustomDiscoverResponse {
+  models: PiCustomEndpointModel[];
+  source: 'endpoint' | 'fallback';
+  warning?: string;
 }
 
 export interface PiCustomEndpointInput {

@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type {
   ActiveRunInfo,
   MessageSegment,
+  PiCustomDiscoverResponse,
   PiModelOption,
   PiProviderOption,
   TaktSseEvent,
@@ -30,9 +31,11 @@ import { PiModelDiscoveryCache } from './pi-model-cache.js';
 import { createPiBuiltinTools, createPiPermissionExtension } from './pi-builtin-tools.js';
 import {
   deleteStoredCustomPiEndpoint,
+  discoverCustomPiModels,
   getStoredCustomPiEndpoint,
   listStoredCustomPiEndpoints,
   registerCustomPiProviders,
+  toPublicCustomModel,
   upsertCustomPiEndpoint,
 } from '../services/pi-custom-providers.js';
 
@@ -397,7 +400,7 @@ export class PiRunner implements AgentRunner {
             baseUrl: custom.baseUrl,
             apiType: custom.apiType,
             models: custom.models.map((model) => model.id),
-            modelOptions: custom.models.map((model) => ({ id: model.id, name: model.name })),
+            modelOptions: custom.models.map((model) => toPublicCustomModel(model)),
           } : {}),
         };
       });
@@ -410,6 +413,9 @@ export class PiRunner implements AgentRunner {
     const runtime = await this.createRuntime();
     const credentialStore = new EncryptedPiCredentialStore(this.db, this.sessionSecret);
     try {
+      const customEndpoints = new Map(
+        listStoredCustomPiEndpoints(this.db, this.sessionSecret).map((endpoint) => [endpoint.id, endpoint])
+      );
       const providers = runtime.getProviders().filter((provider) =>
         (!providerId || provider.id === providerId) && runtime.getProviderAuthStatus(provider.id).configured
       );
@@ -417,17 +423,24 @@ export class PiRunner implements AgentRunner {
       for (const provider of providers) {
         const credential = await credentialStore.read(provider.id);
         if (!credential) continue;
+        const custom = customEndpoints.get(provider.id);
+        const customModelsById = custom
+          ? new Map(custom.models.map((model) => [model.id, model]))
+          : undefined;
         const providerModels = await this.modelCache.get(provider.id, credential, async () => {
           const available = await runtime.getAvailable(provider.id);
-          return available.map((model) => ({
-            providerId: model.provider,
-            providerName: provider.name,
-            id: model.id,
-            name: model.name,
-            contextWindow: model.contextWindow,
-            reasoning: Boolean(model.reasoning),
-            input: [...model.input],
-          }));
+          return available.map((model) => {
+            const storedCustom = customModelsById?.get(model.id);
+            return {
+              providerId: model.provider,
+              providerName: provider.name,
+              id: model.id,
+              name: model.name,
+              contextWindow: storedCustom?.contextWindow ?? model.contextWindow,
+              reasoning: storedCustom ? Boolean(storedCustom.reasoning) : Boolean(model.reasoning),
+              input: storedCustom ? [...storedCustom.input] : [...model.input],
+            };
+          });
         }, { force: options?.force });
         result.push(...providerModels);
       }
@@ -439,6 +452,11 @@ export class PiRunner implements AgentRunner {
 
   private invalidateProviderModelCache(providerId: string): void {
     this.modelCache.invalidateProvider(providerId);
+  }
+
+  async discoverCustomEndpoint(input: unknown): Promise<PiCustomDiscoverResponse> {
+    const credentials = new EncryptedPiCredentialStore(this.db, this.sessionSecret);
+    return discoverCustomPiModels({ input, credentials });
   }
 
   async saveCustomEndpoint(input: unknown, providerId?: string): Promise<PiProviderOption> {
@@ -460,7 +478,7 @@ export class PiRunner implements AgentRunner {
       baseUrl: saved.baseUrl,
       apiType: saved.apiType,
       models: saved.models.map((model) => model.id),
-      modelOptions: saved.models.map((model) => ({ id: model.id, name: model.name })),
+      modelOptions: saved.models.map((model) => toPublicCustomModel(model)),
     };
   }
 
