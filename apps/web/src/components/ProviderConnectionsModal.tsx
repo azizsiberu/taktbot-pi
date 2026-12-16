@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -11,13 +12,24 @@ import {
   LoaderCircle,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Unplug,
   X,
 } from 'lucide-react';
-import type { PiAuthMethod, PiCustomApiType, PiProviderOption } from '@takt/shared';
+import {
+  inferCustomModelCapabilities,
+  normalizePiModelModalities,
+  type PiAuthMethod,
+  type PiCustomApiType,
+  type PiCustomEndpointModel,
+  type PiModelCapabilitySource,
+  type PiModelInputModality,
+  type PiProviderOption,
+} from '@takt/shared';
 import { api } from '../lib/api';
 import {
   authMethodButtonLabel,
@@ -54,10 +66,61 @@ interface AuthEventView {
 interface CustomModelDraft {
   id: string;
   name: string;
+  input: PiModelInputModality[];
+  reasoning: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+  detectionSource?: PiModelCapabilitySource;
+  manualCapabilities: boolean;
 }
 
+const TOGGLEABLE_MODALITIES: Array<{ id: Exclude<PiModelInputModality, 'text'>; label: string }> = [
+  { id: 'image', label: 'Image' },
+  { id: 'audio', label: 'Audio' },
+  { id: 'video', label: 'Video' },
+  { id: 'pdf', label: 'PDF' },
+];
+
+const MAX_CUSTOM_MODELS = 50;
+
 function emptyCustomModel(): CustomModelDraft {
-  return { id: '', name: '' };
+  return {
+    id: '',
+    name: '',
+    input: ['text'],
+    reasoning: false,
+    manualCapabilities: false,
+  };
+}
+
+function draftFromEndpointModel(model: PiCustomEndpointModel): CustomModelDraft {
+  return {
+    id: model.id,
+    name: model.name === model.id ? '' : model.name,
+    input: normalizePiModelModalities(model.input),
+    reasoning: Boolean(model.reasoning),
+    contextWindow: model.contextWindow,
+    maxTokens: model.maxTokens,
+    detectionSource: model.detectionSource,
+    manualCapabilities: model.detectionSource === 'manual',
+  };
+}
+
+function formatContextWindowShort(tokens?: number): string | null {
+  if (!tokens || !Number.isFinite(tokens) || tokens <= 0) return null;
+  if (tokens >= 1_000_000) {
+    const millions = tokens / 1_000_000;
+    return `${millions >= 10 || Number.isInteger(millions) ? Math.round(millions) : millions.toFixed(1)}M ctx`;
+  }
+  return `${Math.round(tokens / 1_000)}K ctx`;
+}
+
+function capabilitySourceLabel(source?: PiModelCapabilitySource): string | null {
+  if (source === 'endpoint') return 'Detected from endpoint';
+  if (source === 'catalog') return 'Catalog match';
+  if (source === 'heuristic') return 'Auto-detected';
+  if (source === 'manual') return 'Manual';
+  return null;
 }
 
 const CUSTOM_API_TYPES: Array<{
@@ -132,6 +195,11 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
   const [customModels, setCustomModels] = useState<CustomModelDraft[]>(() => [emptyCustomModel()]);
   const [customFormError, setCustomFormError] = useState<string | null>(null);
   const [customSaving, setCustomSaving] = useState(false);
+  const [discoveringModels, setDiscoveringModels] = useState(false);
+  const [discoveredModels, setDiscoveredModels] = useState<PiCustomEndpointModel[] | null>(null);
+  const [discoverSearch, setDiscoverSearch] = useState('');
+  const [discoverNotice, setDiscoverNotice] = useState<string | null>(null);
+  const [discoverWarning, setDiscoverWarning] = useState<string | null>(null);
 
   const selectedCustomType = CUSTOM_API_TYPES.find((option) => option.value === customApiType) ?? CUSTOM_API_TYPES[0]!;
   const hasCustomModel = customModels.some((model) => model.id.trim().length > 0);
@@ -296,10 +364,234 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     resetFlowState();
   };
 
-  const updateCustomModel = (index: number, field: keyof CustomModelDraft, value: string) => {
-    setCustomModels((current) => current.map((model, modelIndex) => (
-      modelIndex === index ? { ...model, [field]: value } : model
-    )));
+  const updateCustomModel = (index: number, field: 'id' | 'name', value: string) => {
+    setCustomModels((current) => current.map((model, modelIndex) => {
+      if (modelIndex !== index) return model;
+      if (field === 'name') {
+        return { ...model, name: value };
+      }
+      if (model.manualCapabilities) {
+        return { ...model, id: value };
+      }
+      const trimmed = value.trim();
+      if (!trimmed) {
+        return {
+          ...model,
+          id: value,
+          input: ['text'],
+          reasoning: false,
+          contextWindow: undefined,
+          maxTokens: undefined,
+          detectionSource: undefined,
+        };
+      }
+      const inferred = inferCustomModelCapabilities(trimmed, customApiType);
+      return {
+        ...model,
+        id: value,
+        input: inferred.input,
+        reasoning: inferred.reasoning,
+        contextWindow: inferred.contextWindow,
+        maxTokens: inferred.maxTokens,
+        detectionSource: 'heuristic',
+      };
+    }));
+  };
+
+  const toggleCustomModelModality = (index: number, modality: Exclude<PiModelInputModality, 'text'>) => {
+    setCustomModels((current) => current.map((model, modelIndex) => {
+      if (modelIndex !== index) return model;
+      const hasModality = model.input.includes(modality);
+      const nextInput = hasModality
+        ? model.input.filter((item) => item !== modality)
+        : [...model.input, modality];
+      return {
+        ...model,
+        input: normalizePiModelModalities(nextInput),
+        detectionSource: 'manual',
+        manualCapabilities: true,
+      };
+    }));
+  };
+
+  const toggleCustomModelReasoning = (index: number) => {
+    setCustomModels((current) => current.map((model, modelIndex) => {
+      if (modelIndex !== index) return model;
+      return {
+        ...model,
+        reasoning: !model.reasoning,
+        detectionSource: 'manual',
+        manualCapabilities: true,
+      };
+    }));
+  };
+
+  const resetCustomModelCapabilities = (index: number) => {
+    setCustomModels((current) => current.map((model, modelIndex) => {
+      if (modelIndex !== index) return model;
+      const trimmed = model.id.trim();
+      if (!trimmed) {
+        return {
+          ...model,
+          input: ['text'],
+          reasoning: false,
+          contextWindow: undefined,
+          maxTokens: undefined,
+          detectionSource: undefined,
+          manualCapabilities: false,
+        };
+      }
+      const inferred = inferCustomModelCapabilities(trimmed, customApiType);
+      return {
+        ...model,
+        input: inferred.input,
+        reasoning: inferred.reasoning,
+        contextWindow: inferred.contextWindow,
+        maxTokens: inferred.maxTokens,
+        detectionSource: 'heuristic',
+        manualCapabilities: false,
+      };
+    }));
+  };
+
+  const handleCustomApiTypeChange = (nextApiType: PiCustomApiType) => {
+    setCustomApiType(nextApiType);
+    setDiscoverWarning(null);
+    setDiscoverNotice(null);
+    setCustomModels((current) => current.map((model) => {
+      const trimmed = model.id.trim();
+      if (!trimmed || model.manualCapabilities || model.detectionSource === 'endpoint') {
+        return model;
+      }
+      const inferred = inferCustomModelCapabilities(trimmed, nextApiType);
+      return {
+        ...model,
+        input: inferred.input,
+        reasoning: inferred.reasoning,
+        contextWindow: inferred.contextWindow,
+        maxTokens: inferred.maxTokens,
+        detectionSource: 'heuristic',
+      };
+    }));
+  };
+
+  const customModelIdsSet = useMemo(
+    () => new Set(customModels.map((model) => model.id.trim()).filter(Boolean)),
+    [customModels]
+  );
+
+  const filteredDiscoveredModels = useMemo(() => {
+    if (!discoveredModels) return [];
+    const term = discoverSearch.trim().toLowerCase();
+    if (!term) return discoveredModels;
+    return discoveredModels.filter(
+      (model) =>
+        model.id.toLowerCase().includes(term) ||
+        model.name.toLowerCase().includes(term) ||
+        model.input.some((cap) => cap.includes(term)) ||
+        (model.reasoning && 'reasoning'.includes(term))
+    );
+  }, [discoveredModels, discoverSearch]);
+
+  const toggleDiscoveredModel = (discovered: PiCustomEndpointModel) => {
+    setCustomFormError(null);
+    setCustomModels((current) => {
+      const existingIndex = current.findIndex((item) => item.id.trim() === discovered.id);
+      if (existingIndex >= 0) {
+        const next = current.filter((_, idx) => idx !== existingIndex);
+        return next.length > 0 ? next : [emptyCustomModel()];
+      }
+      const nonEmpty = current.filter((item) => item.id.trim().length > 0);
+      if (nonEmpty.length >= MAX_CUSTOM_MODELS) {
+        setCustomFormError(`Add ${MAX_CUSTOM_MODELS} models or fewer for one custom endpoint.`);
+        return current;
+      }
+      return [...nonEmpty, draftFromEndpointModel(discovered)];
+    });
+  };
+
+  const importDiscoveredModels = (modelsToImport: PiCustomEndpointModel[]) => {
+    setCustomFormError(null);
+    setCustomModels((current) => {
+      const nonEmpty = current.filter((item) => item.id.trim().length > 0);
+      const next = [...nonEmpty];
+      const existingMap = new Map(next.map((item, idx) => [item.id.trim(), idx]));
+      for (const discovered of modelsToImport) {
+        const existingIndex = existingMap.get(discovered.id);
+        if (existingIndex !== undefined) {
+          if (!next[existingIndex]!.manualCapabilities) {
+            next[existingIndex] = {
+              ...draftFromEndpointModel(discovered),
+              name: next[existingIndex]!.name || (discovered.name === discovered.id ? '' : discovered.name),
+            };
+          }
+          continue;
+        }
+        if (next.length >= MAX_CUSTOM_MODELS) break;
+        existingMap.set(discovered.id, next.length);
+        next.push(draftFromEndpointModel(discovered));
+      }
+      return next.length > 0 ? next : [emptyCustomModel()];
+    });
+  };
+
+  const detectCustomModels = async () => {
+    if (!customBaseUrl.trim()) {
+      setCustomFormError('Enter the endpoint URL before detecting models.');
+      return;
+    }
+    setCustomFormError(null);
+    setDiscoverWarning(null);
+    setDiscoverNotice(null);
+    setDiscoveringModels(true);
+    try {
+      const result = await api.discoverPiCustomModels({
+        baseUrl: customBaseUrl.trim(),
+        apiType: customApiType,
+        ...(customApiKey.trim() ? { apiKey: customApiKey.trim() } : {}),
+        ...(editingCustomId ? { providerId: editingCustomId } : {}),
+      });
+      if (result.models.length === 0) {
+        setDiscoveredModels(null);
+        setDiscoverWarning(
+          result.warning ?? 'No models were returned by this endpoint. Add model IDs manually below.'
+        );
+        return;
+      }
+      const hasExistingModels = customModels.some((item) => item.id.trim().length > 0);
+      if (!hasExistingModels && result.models.length <= 6) {
+        setCustomModels(result.models.map((item) => draftFromEndpointModel(item)));
+        setDiscoveredModels(null);
+        setDiscoverNotice(
+          `Detected ${result.models.length} ${result.models.length === 1 ? 'model' : 'models'} and filled capabilities automatically.`
+        );
+      } else {
+        // Refresh capabilities on any already-entered matching models unless manually overridden.
+        const byId = new Map(result.models.map((item) => [item.id, item]));
+        setCustomModels((current) =>
+          current.map((draft) => {
+            const match = byId.get(draft.id.trim());
+            if (!match || draft.manualCapabilities) return draft;
+            return {
+              ...draftFromEndpointModel(match),
+              name: draft.name || (match.name === match.id ? '' : match.name),
+            };
+          })
+        );
+        setDiscoveredModels(result.models);
+        setDiscoverSearch('');
+        setDiscoverNotice(
+          `Found ${result.models.length} ${result.models.length === 1 ? 'model' : 'models'}. Pick the ones you want to add below.`
+        );
+      }
+    } catch (err) {
+      setDiscoveredModels(null);
+      setDiscoverWarning(
+        err instanceof Error ? err.message : 'Could not detect models from this endpoint.'
+      );
+    } finally {
+      setDiscoveringModels(false);
+    }
   };
 
   const addCustomModel = () => {
@@ -322,6 +614,10 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     setShowCustomApiKey(false);
     setCustomModels([emptyCustomModel()]);
     setCustomFormError(null);
+    setDiscoveredModels(null);
+    setDiscoverSearch('');
+    setDiscoverNotice(null);
+    setDiscoverWarning(null);
     setError(null);
     setNotice(null);
     setCustomFormOpen(true);
@@ -330,18 +626,32 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
   const openEditCustomEndpoint = (provider: PiProviderOption) => {
     setEditingCustomId(provider.id);
     setCustomName(provider.name);
-    setCustomApiType(provider.apiType ?? 'openai-completions');
+    const providerApiType = provider.apiType ?? 'openai-completions';
+    setCustomApiType(providerApiType);
     setCustomBaseUrl(provider.baseUrl ?? '');
     setCustomApiKey('');
     setShowCustomApiKey(false);
     const existingModels: CustomModelDraft[] = provider.modelOptions?.length
-      ? provider.modelOptions.map((model) => ({
-        id: model.id,
-        name: model.name === model.id ? '' : model.name,
-      }))
-      : (provider.models ?? []).map((id) => ({ id, name: '' }));
+      ? provider.modelOptions.map((model) => draftFromEndpointModel(model))
+      : (provider.models ?? []).map((id) => {
+        const inferred = inferCustomModelCapabilities(id, providerApiType);
+        return {
+          id,
+          name: '',
+          input: inferred.input,
+          reasoning: inferred.reasoning,
+          contextWindow: inferred.contextWindow,
+          maxTokens: inferred.maxTokens,
+          detectionSource: 'heuristic',
+          manualCapabilities: false,
+        };
+      });
     setCustomModels(existingModels.length > 0 ? existingModels : [emptyCustomModel()]);
     setCustomFormError(null);
+    setDiscoveredModels(null);
+    setDiscoverSearch('');
+    setDiscoverNotice(null);
+    setDiscoverWarning(null);
     setError(null);
     setNotice(null);
     setCustomFormOpen(true);
@@ -352,15 +662,31 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     setCustomFormOpen(false);
     setEditingCustomId(null);
     setCustomFormError(null);
+    setDiscoveredModels(null);
+    setDiscoverSearch('');
+    setDiscoverNotice(null);
+    setDiscoverWarning(null);
   };
 
   const submitCustomEndpoint = async (event: React.FormEvent) => {
     event.preventDefault();
     setCustomFormError(null);
     const models = customModels
-      .map((model) => ({ id: model.id.trim(), name: model.name.trim() }))
+      .map((model) => ({
+        ...model,
+        id: model.id.trim(),
+        name: model.name.trim(),
+      }))
       .filter((model) => model.id.length > 0)
-      .map((model) => ({ id: model.id, ...(model.name ? { name: model.name } : {}) }));
+      .map((model) => ({
+        id: model.id,
+        ...(model.name ? { name: model.name } : {}),
+        input: normalizePiModelModalities(model.input),
+        reasoning: model.reasoning,
+        ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
+        ...(model.maxTokens ? { maxTokens: model.maxTokens } : {}),
+        ...(model.detectionSource ? { detectionSource: model.detectionSource } : {}),
+      }));
     if (!customName.trim()) {
       setCustomFormError('Give this connection a name.');
       return;
@@ -582,7 +908,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                 <select
                   id="custom-endpoint-format"
                   value={customApiType}
-                  onChange={(event) => setCustomApiType(event.target.value as PiCustomApiType)}
+                  onChange={(event) => handleCustomApiTypeChange(event.target.value as PiCustomApiType)}
                   className={FIELD_CLASS}
                 >
                   {CUSTOM_API_TYPES.map((option) => (
@@ -642,46 +968,293 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
               </div>
 
               <div>
-                <label id="custom-endpoint-models-label" className="mb-2 block text-[14px] font-medium text-[var(--text-primary)]">
-                  Models
-                </label>
-                <div className="space-y-2.5" role="group" aria-labelledby="custom-endpoint-models-label">
-                  {customModels.map((model, index) => (
-                    <div
-                      key={index}
-                      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-2.5"
-                    >
-                      <input
-                        type="text"
-                        value={model.id}
-                        onChange={(event) => updateCustomModel(index, 'id', event.target.value)}
-                        placeholder="model-id"
-                        aria-label={`Model ID ${index + 1}`}
-                        spellCheck={false}
-                        autoComplete="off"
-                        className={FIELD_CLASS}
-                      />
-                      <input
-                        type="text"
-                        value={model.name}
-                        onChange={(event) => updateCustomModel(index, 'name', event.target.value)}
-                        placeholder="Display Name"
-                        aria-label={`Display Name ${index + 1}`}
-                        spellCheck={false}
-                        autoComplete="off"
-                        className={FIELD_CLASS}
-                      />
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <label id="custom-endpoint-models-label" className="block text-[14px] font-medium text-[var(--text-primary)]">
+                    Models
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void detectCustomModels()}
+                    disabled={discoveringModels || customSaving || !customBaseUrl.trim()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#0099FF]/35 bg-[#0099FF]/10 px-3 text-[12.5px] font-medium text-[#8FD3FF] transition-colors hover:bg-[#0099FF]/15 hover:text-white disabled:opacity-45"
+                  >
+                    {discoveringModels ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" strokeWidth={1.8} />
+                    )}
+                    {discoveringModels ? 'Detecting…' : 'Detect models'}
+                  </button>
+                </div>
+
+                {discoverWarning && (
+                  <div
+                    role="status"
+                    className="mb-3 flex items-start gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-amber-200"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" strokeWidth={1.8} />
+                    <span>{discoverWarning}</span>
+                  </div>
+                )}
+
+                {discoverNotice && !discoverWarning && (
+                  <div
+                    role="status"
+                    className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-[12.5px] text-emerald-300"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Check className="h-4 w-4 shrink-0" />
+                      {discoverNotice}
+                    </span>
+                    {!discoveredModels && (
                       <button
                         type="button"
-                        onClick={() => removeCustomModel(index)}
-                        aria-label={`Remove model ${index + 1}`}
-                        title="Remove model"
-                        className="flex h-11 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-red-300"
+                        onClick={() => setDiscoverNotice(null)}
+                        aria-label="Dismiss notice"
+                        className="rounded-full p-0.5 text-emerald-300/75 hover:bg-emerald-500/15 hover:text-emerald-200"
                       >
-                        <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                        <X className="h-3.5 w-3.5" />
                       </button>
+                    )}
+                  </div>
+                )}
+
+                {discoveredModels && discoveredModels.length > 0 && (
+                  <div className="mb-3 overflow-hidden rounded-2xl border border-[#0099FF]/25 bg-[var(--bg-elevated)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-3.5 py-2.5">
+                      <span className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                        Detected models ({filteredDiscoveredModels.length}
+                        {filteredDiscoveredModels.length !== discoveredModels.length
+                          ? ` of ${discoveredModels.length}`
+                          : ''}
+                        )
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {filteredDiscoveredModels.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => importDiscoveredModels(filteredDiscoveredModels.slice(0, MAX_CUSTOM_MODELS))}
+                            className="inline-flex h-7 items-center rounded-full border border-[#0099FF]/35 bg-[#0099FF]/10 px-2.5 text-[11.5px] font-medium text-[#8FD3FF] transition-colors hover:bg-[#0099FF]/20 hover:text-white"
+                          >
+                            {filteredDiscoveredModels.length > MAX_CUSTOM_MODELS
+                              ? `Import top ${MAX_CUSTOM_MODELS}`
+                              : 'Import all'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDiscoveredModels(null)}
+                          className="inline-flex h-7 items-center rounded-full px-2.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                        >
+                          Done
+                        </button>
+                      </div>
                     </div>
-                  ))}
+
+                    {discoveredModels.length > 6 && (
+                      <div className="border-b border-[var(--border-hairline)] px-3 py-2">
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                          <input
+                            type="search"
+                            value={discoverSearch}
+                            onChange={(event) => setDiscoverSearch(event.target.value)}
+                            placeholder={`Filter ${discoveredModels.length} detected models…`}
+                            aria-label="Filter detected models"
+                            className="h-9 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[#0099FF]"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="max-h-56 divide-y divide-[var(--border-hairline)] overflow-y-auto">
+                      {filteredDiscoveredModels.length === 0 ? (
+                        <div className="px-3.5 py-4 text-center text-[12.5px] text-[var(--text-muted)]">
+                          No detected models match “{discoverSearch.trim()}”.
+                        </div>
+                      ) : (
+                        filteredDiscoveredModels.slice(0, 120).map((model) => {
+                          const alreadyAdded = customModelIdsSet.has(model.id);
+                          const ctxLabel = formatContextWindowShort(model.contextWindow);
+                          return (
+                            <div
+                              key={model.id}
+                              className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 hover:bg-[var(--bg-hover)]"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                                  {model.name}
+                                </div>
+                                {model.name !== model.id && (
+                                  <div className="truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                                    {model.id}
+                                  </div>
+                                )}
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                  {model.input
+                                    .filter((cap) => cap !== 'text')
+                                    .map((cap) => (
+                                      <span
+                                        key={cap}
+                                        className="rounded-full border border-[#0099FF]/25 bg-[#0099FF]/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#8FD3FF]"
+                                      >
+                                        {cap}
+                                      </span>
+                                    ))}
+                                  {model.reasoning && (
+                                    <span className="rounded-full border border-violet-400/30 bg-violet-500/12 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
+                                      Reasoning
+                                    </span>
+                                  )}
+                                  {ctxLabel && (
+                                    <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
+                                      {ctxLabel}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => toggleDiscoveredModel(model)}
+                                className={
+                                  alreadyAdded
+                                    ? 'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 text-[11.5px] font-medium text-emerald-300 transition-colors hover:border-red-400/35 hover:bg-red-500/10 hover:text-red-300'
+                                    : 'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border-strong)] px-2.5 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[#0099FF]/50 hover:bg-[#0099FF]/10 hover:text-[#8FD3FF]'
+                                }
+                              >
+                                {alreadyAdded ? (
+                                  <>
+                                    <Check className="h-3 w-3" />
+                                    Added
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="h-3 w-3" />
+                                    Add
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-3" role="group" aria-labelledby="custom-endpoint-models-label">
+                  {customModels.map((model, index) => {
+                    const ctxLabel = formatContextWindowShort(model.contextWindow);
+                    const sourceLabel = capabilitySourceLabel(model.detectionSource);
+                    const hasModelId = model.id.trim().length > 0;
+                    return (
+                      <div
+                        key={index}
+                        className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/55 p-3"
+                      >
+                        <div className="flex items-start gap-2">
+                          <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+                            <input
+                              type="text"
+                              value={model.id}
+                              onChange={(event) => updateCustomModel(index, 'id', event.target.value)}
+                              placeholder="model-id"
+                              aria-label={`Model ID ${index + 1}`}
+                              spellCheck={false}
+                              autoComplete="off"
+                              className={FIELD_CLASS}
+                            />
+                            <input
+                              type="text"
+                              value={model.name}
+                              onChange={(event) => updateCustomModel(index, 'name', event.target.value)}
+                              placeholder="Display Name"
+                              aria-label={`Display Name ${index + 1}`}
+                              spellCheck={false}
+                              autoComplete="off"
+                              className={FIELD_CLASS}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeCustomModel(index)}
+                            aria-label={`Remove model ${index + 1}`}
+                            title="Remove model"
+                            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-red-300"
+                          >
+                            <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                          </button>
+                        </div>
+
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div
+                            className="flex flex-wrap items-center gap-1.5"
+                            role="group"
+                            aria-label={`Capabilities for model ${index + 1}`}
+                          >
+                            <button
+                              type="button"
+                              disabled
+                              title="Text input is always enabled"
+                              className="inline-flex h-6 cursor-default items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-300/90"
+                            >
+                              Text
+                            </button>
+                            {TOGGLEABLE_MODALITIES.map((modality) => {
+                              const active = model.input.includes(modality.id);
+                              return (
+                                <button
+                                  key={modality.id}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => toggleCustomModelModality(index, modality.id)}
+                                  title={`${active ? 'Disable' : 'Enable'} ${modality.label.toLowerCase()} input`}
+                                  className={
+                                    active
+                                      ? 'inline-flex h-6 items-center rounded-full border border-[#0099FF]/45 bg-[#0099FF]/15 px-2.5 text-[11px] font-medium text-[#8FD3FF] transition-colors hover:bg-[#0099FF]/20'
+                                      : 'inline-flex h-6 items-center rounded-full border border-[var(--border-hairline)] bg-transparent px-2.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                  }
+                                >
+                                  {modality.label}
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              aria-pressed={model.reasoning}
+                              onClick={() => toggleCustomModelReasoning(index)}
+                              title={`${model.reasoning ? 'Disable' : 'Enable'} reasoning support`}
+                              className={
+                                model.reasoning
+                                  ? 'inline-flex h-6 items-center rounded-full border border-violet-400/45 bg-violet-500/15 px-2.5 text-[11px] font-medium text-violet-300 transition-colors hover:bg-violet-500/20'
+                                  : 'inline-flex h-6 items-center rounded-full border border-[var(--border-hairline)] bg-transparent px-2.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                              }
+                            >
+                              Reasoning
+                            </button>
+                          </div>
+
+                          {hasModelId && (
+                            <div className="flex items-center gap-2 font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                              {ctxLabel && <span>{ctxLabel}</span>}
+                              {sourceLabel && <span>{sourceLabel}</span>}
+                              {model.manualCapabilities && (
+                                <button
+                                  type="button"
+                                  onClick={() => resetCustomModelCapabilities(index)}
+                                  title="Reset to auto-detected capabilities"
+                                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] text-[#8FD3FF] transition-colors hover:bg-[#0099FF]/10"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
                 <button
                   type="button"
@@ -692,7 +1265,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                   Add model
                 </button>
                 <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  Use the exact model ID your provider expects. Display name is optional and only shown in Takt.
+                  Use Detect models to pull models and capabilities from your endpoint, or type a model ID manually and adjust any capability pill.
                 </p>
               </div>
 

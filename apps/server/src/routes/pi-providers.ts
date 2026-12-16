@@ -100,6 +100,18 @@ export function createPiProviderRoutes(deps: { runner: PiRunner }): Hono {
     }
   });
 
+  app.post('/providers/custom/discover', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    try {
+      const result = await deps.runner.discoverCustomEndpoint(body);
+      return c.json(result);
+    } catch (error) {
+      if (error instanceof PiCustomEndpointValidationError) return c.json({ error: error.message }, 400);
+      if (error instanceof PiCustomEndpointNotFoundError) return c.json({ error: error.message }, 404);
+      return c.json({ error: error instanceof Error ? error.message : 'Could not detect models from this endpoint.' }, 500);
+    }
+  });
+
   app.post('/providers/custom', async (c) => {
     const body = await c.req.json().catch(() => null);
     try {

@@ -25,6 +25,8 @@ import type {
   MemorySearchResult,
   Message,
   MessageAttachment,
+  PiCustomDiscoverInput,
+  PiCustomDiscoverResponse,
   PiCustomEndpointInput,
   PiModelOption,
   PiProviderOption,
@@ -163,6 +165,12 @@ export const api = {
 
   disconnectPiProvider: (providerId: string) =>
     request<{ disconnected: boolean; providerId: string }>(`/api/pi/providers/${encodeURIComponent(providerId)}`, { method: 'DELETE' }),
+
+  discoverPiCustomModels: (input: PiCustomDiscoverInput) =>
+    request<PiCustomDiscoverResponse>('/api/pi/providers/custom/discover', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
 
   savePiCustomEndpoint: (input: PiCustomEndpointInput, providerId?: string) =>
     request<{ provider: PiProviderOption }>(
