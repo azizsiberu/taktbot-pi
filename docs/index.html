@@ -13,7 +13,7 @@
     property="og:description"
     content="Self-hosted multi-bot AI workspace powered by Pi Agent. Bring your own model provider, connect Composio toolkits, and run a Chief of Staff-led team."
   />
-  <meta property="og:image" content="https://azizsiberu.github.io/taktbot/screenshots/workspace-hq.png" />
+  <meta property="og:image" content="https://azizsiberu.github.io/taktbot-pi/screenshots/workspace-hq.png" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -601,12 +601,12 @@
         <a href="#tour">Screenshots</a>
         <a href="#features">Features</a>
         <a href="#quickstart">Quick Start</a>
-        <a href="https://github.com/azizsiberu/taktbot#api--sse-reference" target="_blank" rel="noopener">API Docs</a>
+        <a href="https://github.com/azizsiberu/taktbot-pi#api--sse-reference" target="_blank" rel="noopener">API Docs</a>
       </nav>
 
       <div class="nav-actions">
         <a
-          href="https://github.com/azizsiberu/taktbot"
+          href="https://github.com/azizsiberu/taktbot-pi"
           target="_blank"
           rel="noopener"
           class="btn btn-ghost"
@@ -640,7 +640,7 @@
         <div class="hero-ctas">
           <a href="#quickstart" class="btn btn-primary">Get Started in 2 Minutes</a>
           <a
-            href="https://github.com/azizsiberu/taktbot"
+            href="https://github.com/azizsiberu/taktbot-pi"
             target="_blank"
             rel="noopener"
             class="btn btn-ghost"
@@ -844,8 +844,8 @@
               <span>Docker Compose</span>
               <span class="badge">All-in-One</span>
             </h3>
-            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot.git
-cd taktbot
+            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot-pi.git
+cd taktbot-pi
 docker compose up -d --build</pre>
             <p style="font-size: 12.5px; color: var(--muted)">
               Includes Node 24, built-in Pi Agent, and optional headless Chromium with persistent
@@ -858,8 +858,8 @@ docker compose up -d --build</pre>
               <span>Windows PC</span>
               <span class="badge">PowerShell</span>
             </h3>
-            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot.git
-cd taktbot
+            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot-pi.git
+cd taktbot-pi
 npm.cmd install &amp;&amp; npm.cmd run build
 npm.cmd run start</pre>
             <p style="font-size: 12.5px; color: var(--muted)">
@@ -873,8 +873,8 @@ npm.cmd run start</pre>
               <span>Linux VPS</span>
               <span class="badge">Node + PM2</span>
             </h3>
-            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot.git
-cd taktbot &amp;&amp; npm install &amp;&amp; npm run build
+            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot-pi.git
+cd taktbot-pi &amp;&amp; npm install &amp;&amp; npm run build
 pm2 start apps/server/dist/index.js --name takt</pre>
             <p style="font-size: 12.5px; color: var(--muted)">
               Requires Node.js 24. Place behind Caddy, Nginx HTTPS, or Tailscale for private access
@@ -894,9 +894,9 @@ pm2 start apps/server/dist/index.js --name takt</pre>
           <span>Takt</span>
         </div>
         <div style="display: flex; gap: 18px; font-size: 13px">
-          <a href="https://github.com/azizsiberu/taktbot" target="_blank" rel="noopener">GitHub Repository</a>
-          <a href="https://github.com/azizsiberu/taktbot/issues" target="_blank" rel="noopener">Issues</a>
-          <a href="https://github.com/azizsiberu/taktbot#readme" target="_blank" rel="noopener">Documentation</a>
+          <a href="https://github.com/azizsiberu/taktbot-pi" target="_blank" rel="noopener">GitHub Repository</a>
+          <a href="https://github.com/azizsiberu/taktbot-pi/issues" target="_blank" rel="noopener">Issues</a>
+          <a href="https://github.com/azizsiberu/taktbot-pi#readme" target="_blank" rel="noopener">Documentation</a>
         </div>
       </div>
       <p class="disclaimer">
@@ -910,8 +910,8 @@ pm2 start apps/server/dist/index.js --name takt</pre>
   <script>
     const INSTALL_CMDS = {
       docker: 'docker compose up -d --build',
-      windows: 'git clone https://github.com/azizsiberu/taktbot.git && cd taktbot && npm.cmd install && npm.cmd run build && npm.cmd run start',
-      vps: 'git clone https://github.com/azizsiberu/taktbot.git && cd taktbot && npm install && npm run build && npm run start'
+      windows: 'git clone https://github.com/azizsiberu/taktbot-pi.git && cd taktbot-pi && npm.cmd install && npm.cmd run build && npm.cmd run start',
+      vps: 'git clone https://github.com/azizsiberu/taktbot-pi.git && cd taktbot-pi && npm install && npm run build && npm run start'
     };
 
     const heroCmdEl = document.getElementById('heroInstallCmd');

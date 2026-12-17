@@ -1,29 +1,32 @@
-# Takt
+# Taktbot
 
-<h3 align="center">Multi-Bot Agent Workspace powered by Pi Agent</h3>
+<h3 align="center">Self-hosted multi-bot agent workspace powered by Pi Agent</h3>
 
 <p align="center">
-  Self-hosted, mobile-friendly multi-bot workspace where every AI specialist has its own isolated directory,
-  persona rules, skills, permission policy, model selection, and persistent Pi Agent session memory - led by a
-  built-in <strong>Chief of Staff</strong> bot.
+  Taktbot is a self-hosted, mobile-friendly workspace where every AI specialist has its own isolated directory,
+  persona rules, skills, permission policy, model selection, and persistent Pi Agent session memory, led by a
+  built-in <strong>Chief of Staff</strong> bot. The default workspace name is <strong>Takt</strong>. Rename the
+  name, icon, and accent from Settings.
 </p>
 
 ## Highlights
 
-- **Pi Agent built in**: Takt runs Pi Agent in-process (Node.js `>=22.19`, Docker uses Node 24). No external agent CLI is required.
-- **User-owned model providers**: Connect any supported provider with an API key or OAuth from the Takt UI. Credentials are encrypted at rest in Takt's SQLite database.
+- **Pi Agent built in**: Taktbot runs Pi Agent in-process (Node.js `>=22.19`, Docker uses Node 24). No external agent CLI is required.
+- **User-owned model providers**: Connect any supported provider with an API key or OAuth from the Taktbot UI. Credentials are encrypted at rest in Taktbot's SQLite database.
 - **Per-bot provider and model**: Give every bot an independent provider/model pair, even inside the same room.
-- **Permission-aware tools**: Pi built-in read, write, edit, search, and shell tools map to each bot's Takt permission mode and stay confined to the bot's workspace.
+- **Permission-aware tools**: Pi built-in read, write, edit, search, and shell tools map to each bot's permission mode and stay confined to the bot's workspace.
 - **Composio external tools**: Connect a Composio account, authorize toolkits via OAuth, and grant specific toolkits to specific bots. Pi registers only authorized Composio MCP tools per run.
 - **Multi-bot collaboration**: Personal DM isolation, group mention auto-relay with hop caps, private delegation threads, background jobs, routines, shared memory scopes, secret vault, and live SSE streaming/cancellation.
-- **Extensions Studio**: Manage Skills and inspect Pi runtime, provider, and Composio status without editing config files.
-- **Backup and restore**: A built-in CLI backs up SQLite, Pi session files, and bot workspaces with checksum and path-traversal validation, preserving legacy Agy session identifiers.
+- **Apps**: Browse and connect external apps from the Composio catalog, review connected apps, install skills, and check Pi runtime status from the Apps screen (Explore, Your apps, Skills, Runtime).
+- **Settings and sessions**: Appearance (System, Light, or Dark, plus Taktbot Blue or the bot accent), notification preferences, app lock, and per-device owner sessions you can sign out individually or all at once.
+- **Custom model detection**: Custom endpoints can detect models and fill capabilities (input modalities, reasoning, context window, and max tokens) from `POST /api/pi/providers/custom/discover` before you save the connection.
+- **Backup and restore**: A built-in CLI backs up SQLite, Pi session files, and bot workspaces with checksum and path-traversal validation.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI["Web App (Vite + React 19 + Motion + Shiki)"] <-->|"REST + Room/Run SSE"| API["Takt Server (Hono + Node/TS)"]
+  UI["Web App (Vite + React 19 + Motion + Shiki)"] <-->|"REST + Room/Run SSE"| API["Taktbot Server (Hono + Node/TS)"]
   API --> D["Dispatcher / Queue / Jobs / Routines"]
   D --> R1["PiRunner: @chief (cwd: bots/chief)"]
   D --> R2["PiRunner: @coder (cwd: bots/coder)"]
@@ -31,7 +34,7 @@ flowchart LR
   R1 --> P1["Pi Agent SDK + encrypted provider credentials"]
   R2 --> P2["Pi Agent SDK + encrypted provider credentials"]
   R3 --> P3["Pi Agent SDK + encrypted provider credentials"]
-  R1 --> M1["Takt internal MCP (control, tasks, memory, vault) + authorized Composio MCP"]
+  R1 --> M1["Taktbot internal MCP (control, tasks, memory, vault) + authorized Composio MCP"]
   API --> DB["SQLite + Drizzle + FTS5 (data/takt.db)"]
   API --> FS["Pi sessions (data/pi-sessions) + bot workspaces (bots/<handle>)"]
 ```
@@ -75,7 +78,7 @@ Pi tool calls are confined to the bot's workspace. Pi runtime session files live
 
 - **Node.js 24** recommended (minimum `>=22.19.0`, matching Pi Agent `1.10.0`)
 - npm 11+
-- No external agent CLI, Google account, or provider account credentials are bundled with Takt
+- No external agent CLI, Google account, or provider account credentials are bundled with Taktbot
 
 ### 1. Install and Run Locally
 
@@ -97,12 +100,12 @@ Windows PowerShell tip: if script execution policy blocks `npm.ps1`, use `npm.cm
 
 ### 2. First-Run Setup and Provider Connections
 
-1. Open Takt and create the single Owner account.
-2. The setup flow opens **Provider Connections** automatically. Add an API key or complete OAuth sign-in for at least one supported model provider.
+1. Open Taktbot and create the single Owner account.
+2. The setup flow opens **Provider Connections** automatically. Add an API key, complete OAuth sign-in, or add a custom endpoint for at least one model provider.
 3. Create or select a bot and choose its connected provider model in the bot editor, composer model picker, or right inspector.
-4. Optionally open **Composio** to connect external apps and grant toolkits to specific bots.
+4. Optionally open **Apps** to connect external apps and grant toolkits to specific bots.
 
-Provider credentials are entered only in Takt UI, encrypted in SQLite, and never written to bot workspaces or Pi session files. You are responsible for your provider accounts, billing, and usage limits.
+Provider credentials are entered only in the Taktbot UI, encrypted in SQLite, and never written to bot workspaces or Pi session files. You are responsible for your provider accounts, billing, and usage limits.
 
 ### 3. Production Build and Run (Single Port)
 
@@ -123,15 +126,54 @@ npm run backup
 npm run restore -- --input ./backups/takt-backup-<timestamp>.tar.gz --force
 ```
 
-Backups include SHA-256 checksums and reject tampered archives or path traversal. Restore keeps legacy `agy_conversation_id` history data intact while resuming Pi sessions from `data/pi-sessions/`. Keep `TAKT_SESSION_SECRET` (or the persisted session secret) available if you need to decrypt provider credentials after restoring on another machine.
+Backups include SHA-256 checksums and reject tampered archives or path traversal. Restore brings Pi sessions back from `data/pi-sessions/`. Databases created by an older runtime may still contain a leftover session-id column; restore leaves that historical column in place and new chats do not use it. Keep `TAKT_SESSION_SECRET` (or the persisted session secret) available if you need to decrypt provider credentials after restoring on another machine.
+
+## Apps
+
+The **Apps** screen (sidebar **Apps**, or Settings → **Apps & plugins**) is the in-app catalog for external tools:
+
+- **Explore** browses the Composio toolkit catalog and starts a connection.
+- **Your apps** lists connected toolkits and can disconnect them.
+- **Skills** installs, imports, and removes `SKILL.md` skills for the selected bot.
+- **Runtime** shows Pi runtime, provider, and connection status for that bot.
+
+Connected Composio toolkits are still granted per bot. Pi registers only those authorized tools on a run.
+
+## Settings and Owner Sessions
+
+**Settings** covers the owner account, workspace branding, appearance, notifications, routines, model providers, the secret vault, and usage.
+
+- Appearance (System, Light, Dark, and the Taktbot Blue or bot-color accent) is stored in the browser.
+- Notification toggles for replies, routines, and mentions are stored for the signed-in owner at `GET` / `PATCH /api/preferences`.
+- **Manage devices** lists owner sessions from `GET /api/auth/sessions`. Each row includes the user agent, created time, last seen time, and whether it is the current browser. `DELETE /api/auth/sessions/:id` signs out one device. `POST /api/auth/sessions/revoke-others` signs out every other device. Revoking the current session clears its cookie.
+- **App lock** is local to the browser. When it is on, reopening Taktbot asks for the owner password, checked with `POST /api/auth/verify-password`. **Lock now** locks this device immediately.
+
+## Custom Endpoint Model Detection
+
+Provider Connections can add a custom endpoint (`openai-completions`, `openai-responses`, `anthropic-messages`, `google-generative-ai`, or `mistral-conversations`). **Detect models** calls `POST /api/pi/providers/custom/discover` and does not save the endpoint.
+
+Request body:
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `baseUrl` | yes | Base URL the server queries for a model list |
+| `apiType` | yes | One of the five API formats above |
+| `apiKey` | no | Used for this request only. Discover does not save the key |
+| `providerId` | no | When set without `apiKey`, detection uses that provider's stored key |
+
+The server requests the endpoint's model list (8 second timeout, up to 500 models). A successful detection returns `{ "source": "endpoint", "models": [...] }`. Each model includes `id`, `name`, `input` (`text`, `image`, `audio`, `video`, `pdf`), `reasoning`, `contextWindow`, `maxTokens`, and `detectionSource`.
+
+Each capability field uses what the endpoint reported for that field. OpenAI-compatible endpoints that look like Ollama (port `11434`, or models owned by `library`) also try that server's show API for missing vision, context, and reasoning data; values filled that way still count as endpoint metadata. Any field the endpoint did not report is filled from Pi's built-in model catalog when the model id matches, and otherwise from heuristics on the model id. `detectionSource` is `"endpoint"` when the endpoint supplied at least one of those fields, and otherwise `"catalog"` or `"heuristic"`.
+
+If the endpoint cannot be reached, returns a non-success status, or lists no compatible models, the response is `{ "models": [], "source": "fallback", "warning": "..." }`. The UI keeps manual model entry available. Capability pills in the editor can be overridden before save; those overrides are stored as `detectionSource: "manual"`. Saving uses `POST /api/pi/providers/custom` for a new endpoint and `PUT /api/pi/providers/custom/:providerId` to update one.
 
 ## Chief-First Onboarding and Permission Policies
 
-Takt starts with only `@chief`. Ask it to build a specialist team, and it creates bots, workspaces, persona rules, and skills through Takt's internal control MCP tools. It can also delegate work through private project threads and start background jobs.
+Taktbot starts with only `@chief`. Ask it to build a specialist team, and it creates bots, workspaces, persona rules, and skills through Taktbot's internal control MCP tools. It can also delegate work through private project threads and start background jobs.
 
 ### Permission Policy Mapping for Pi Tools
 
-| Takt Policy | Allowed Pi built-in tools | Path and shell behavior |
+| Policy | Allowed Pi built-in tools | Path and shell behavior |
 | --- | --- | --- |
 | `read-only` | Read, list, grep, find, search | Reads are confined to the bot workspace. No write, edit, or shell. |
 | `workspace` | Read, list, grep, find, search, write, edit | File mutations are confined to the bot workspace. No shell. |
@@ -142,7 +184,7 @@ Policy enforcement uses wrapped built-in tool definitions plus a Pi `tool_call` 
 
 ## Built-in MCP Servers
 
-Every Pi run receives role-scoped Takt MCP bridges launched as short-lived stdio children and closed on completion, cancellation, error, or shutdown:
+Every Pi run receives role-scoped Taktbot MCP bridges launched as short-lived stdio children and closed on completion, cancellation, error, or shutdown:
 
 - **`takt-control`** (`@chief`): list/create/update bots, install skills, create rooms, delegate, list routines, and manage jobs.
 - **`takt-tasks`**: task delegation, task status, steering, cancellation, and project thread listing.
@@ -158,6 +200,11 @@ All endpoints require the owner session cookie or configured Bearer token unless
 | --- | --- | --- |
 | `/api/health` | `GET` | Pi runtime availability/version, provider connection counts, active runs, and auth status |
 | `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/logout` | `GET`, `POST` | Owner authentication lifecycle |
+| `/api/auth/sessions` | `GET` | Signed-in devices for the owner (`id`, `userAgent`, `createdAt`, `lastSeenAt`, `current`) |
+| `/api/auth/sessions/:id` | `DELETE` | Revoke one device session |
+| `/api/auth/sessions/revoke-others` | `POST` | Sign out every session except the current one |
+| `/api/auth/verify-password` | `POST` | Confirm the owner password (used by app lock) |
+| `/api/preferences` | `GET`, `PATCH` | Notification preferences: replies, routines, and mentions |
 | `/api/branding` | `GET`, `PATCH` | App name, tagline, and icons |
 | `/api/bots`, `/api/bots/:id`, `/api/bots/:id/workspace` | `GET`, `POST`, `PATCH`, `DELETE` | Bot management, workspace metadata, persona rules |
 | `/api/bots/:id/skills` and `/api/bots/:id/skills/import-url` | `GET`, `POST`, `DELETE` | Skill installation and removal |
@@ -166,7 +213,11 @@ All endpoints require the owner session cookie or configured Bearer token unless
 | `/api/rooms/:id/reset` | `POST` | Reset a bot or room session and start a fresh Pi session |
 | `/api/rooms/:id/export` | `GET` | Export room history as Markdown |
 | `/api/runs`, `/api/runs/:runId/cancel` | `GET`, `POST` | List active Pi runs or cancel a run and close its MCP children |
-| `/api/pi/providers`, `/api/pi/models`, `/api/pi/connect`, `/api/pi/disconnect`, `/api/pi/oauth/*` | `GET`, `POST`, `DELETE` | Pi provider status, model discovery, credentials, and OAuth completion |
+| `/api/pi/providers`, `/api/pi/models` | `GET` | Provider list and models (`provider`, `refresh=1`) |
+| `/api/pi/providers/custom`, `/api/pi/providers/custom/:providerId` | `POST`, `PUT` | Create or update a custom endpoint |
+| `/api/pi/providers/custom/discover` | `POST` | Detect models and capabilities from a custom endpoint without saving it |
+| `/api/pi/login`, `/api/pi/login/:flowId/events`, `/api/pi/login/:flowId/next`, `/api/pi/login/:flowId/respond`, `/api/pi/login/:flowId/cancel` | `POST`, `GET` | API key and OAuth sign-in flow |
+| `/api/pi/providers/:providerId` | `DELETE` | Disconnect a provider |
 | `/api/models` | `GET` | Connected Pi models available to bots |
 | `/api/usage` | `GET` | Local Pi token telemetry and provider connection summary (no invented quotas) |
 | `/api/jobs/*` | `GET`, `POST` | Start, list, inspect logs, update follow-ups, and cancel background jobs |
@@ -196,17 +247,17 @@ All endpoints require the owner session cookie or configured Bearer token unless
 | `TAKT_SESSION_SECRET` | auto-generated | Session cookie and credential encryption secret; persist it for portable restores |
 | `TAKT_INTERNAL_TOKEN` | random per boot | Optional override for internal MCP callbacks |
 
-The legacy `TAKT_AGENT_RUNTIME`, `TAKT_AGY_*`, and `TAKT_SSH_*` variables are no longer used. Takt always runs Pi Agent.
+Older environment variables from a previous runtime (`TAKT_AGENT_RUNTIME`, `TAKT_AGY_*`, and `TAKT_SSH_*`) are ignored. Taktbot always runs Pi Agent.
 
 ## Security and Deployment
 
-Because bots can read/write files inside their workspace and (when permitted) run shell commands, place Takt behind HTTPS (Caddy, Nginx, or Cloudflare Tunnel) or a private VPN (Tailscale). Always run as a non-root user when deploying on a server.
+Because bots can read/write files inside their workspace and (when permitted) run shell commands, place Taktbot behind HTTPS (Caddy, Nginx, or Cloudflare Tunnel) or a private VPN (Tailscale). Always run as a non-root user when deploying on a server.
 
 ### Option A - Linux VPS (Node.js + PM2 or systemd)
 
 ```bash
-# 1. Install Node.js 24 and clone/build Takt
-git clone https://github.com/azizsiberu/taktbot.git /opt/taktbot
+# 1. Install Node.js 24 and clone/build Taktbot
+git clone https://github.com/azizsiberu/taktbot-pi.git /opt/taktbot
 cd /opt/taktbot
 npm ci
 npm run build
@@ -219,7 +270,7 @@ Example systemd unit:
 
 ```ini
 [Unit]
-Description=Takt Workspace
+Description=Taktbot Workspace
 After=network.target
 
 [Service]
@@ -263,10 +314,10 @@ npm run build      # production builds for shared, server, and web
 
 ## Keyboard Shortcuts and Scripts
 
-- `Cmd/Ctrl + K`: Command palette (new chat, extensions, provider connections, usage, settings)
+- `Cmd/Ctrl + K`: Command palette (new chat, apps, provider connections, usage, settings)
 - `Enter`: send message (desktop); `Shift + Enter`: newline; `Ctrl/Cmd + Enter`: send on touch devices
 - `Esc`: close active overlay/modal or cancel inline selection
 
 ## Disclaimer
 
-Takt is an independent, self-hosted single-owner workspace. It does not provide AI accounts, model billing, or hosted credentials; connect your own provider accounts and comply with each provider's terms. Takt never stores provider credentials in plaintext and encrypts them at rest using the instance session secret.
+Taktbot is an independent, self-hosted single-owner workspace. It does not provide AI accounts, model billing, or hosted credentials; connect your own provider accounts and comply with each provider's terms. Taktbot never stores provider credentials in plaintext and encrypts them at rest using the instance session secret.
