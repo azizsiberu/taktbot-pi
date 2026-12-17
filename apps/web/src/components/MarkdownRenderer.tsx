@@ -200,7 +200,7 @@ function resolveWorkspaceLinkRef(href: string | undefined, label: string): strin
     return rawHref;
   }
 
-  // 2. Empty href or same-origin root (e.g. broken [2026-11-30-sketsaemas-batch-1.md](http://localhost:5173/))
+  // 2. Empty href or same-origin root (e.g. broken [report.md](http://localhost:5173/))
   if (cleanLabel && FILE_EXT_REGEX.test(cleanLabel)) {
     if (!rawHref || rawHref === '#' || rawHref === '/') {
       return cleanLabel;
