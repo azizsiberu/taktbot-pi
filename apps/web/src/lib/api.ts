@@ -155,6 +155,13 @@ export const api = {
     prompt?: { type: 'text' | 'secret' | 'manual_code' | 'select'; message: string; placeholder?: string; options?: Array<{ id: string; label: string; description?: string }> };
   }>(`/api/pi/login/${encodeURIComponent(flowId)}/next`),
 
+  getPiLoginEvents: (flowId: string) => request<{
+    flowId: string;
+    done: boolean;
+    error: string | null;
+    events: Array<{ id: string; type: 'event' | 'prompt'; event?: unknown; prompt?: unknown }>;
+  }>(`/api/pi/login/${encodeURIComponent(flowId)}/events`),
+
   respondPiLogin: (flowId: string, id: string, value: string) =>
     request<{ accepted: boolean }>(`/api/pi/login/${encodeURIComponent(flowId)}/respond`, {
       method: 'POST',

@@ -194,4 +194,70 @@ describe('Pi provider routes', () => {
     });
     assert.equal(badResponse.status, 400);
   });
+
+  it('delivers auth_url events before manual_code prompts in FIFO order', async () => {
+    const oauthRunner = {
+      ...mockRunner(),
+      async login(
+        _providerId: string,
+        _authType: 'api_key' | 'oauth',
+        interaction: {
+          prompt: (prompt: { type: 'manual_code'; message: string; placeholder?: string }) => Promise<string>;
+          notify: (event: { type: 'auth_url'; url: string; instructions?: string }) => void;
+        }
+      ) {
+        interaction.notify({
+          type: 'auth_url',
+          url: 'https://auth.openai.com/oauth/authorize?state=test',
+          instructions: 'A browser window should open. Complete login to finish.',
+        });
+        const code = await interaction.prompt({
+          type: 'manual_code',
+          message: 'Complete login in your browser, or paste the authorization code / redirect URL here:',
+          placeholder: 'http://localhost:1455/auth/callback',
+        });
+        assert.equal(code, 'code_123');
+        return { providerId: 'openai-codex', credentialType: 'oauth' as const };
+      },
+    } as unknown as PiRunner;
+
+    const app = createPiProviderRoutes({ runner: oauthRunner });
+    const startResponse = await app.request('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId: 'openai-codex', authType: 'oauth' }),
+    });
+    assert.equal(startResponse.status, 202);
+    const { flowId } = (await startResponse.json()) as { flowId: string };
+
+    // First /next MUST return the auth_url event, never skip straight to manual_code prompt
+    const first = (await (await app.request(`/login/${flowId}/next`)).json()) as {
+      type?: string;
+      event?: { type?: string; url?: string };
+    };
+    assert.equal(first.type, 'event');
+    assert.equal(first.event?.type, 'auth_url');
+    assert.equal(first.event?.url, 'https://auth.openai.com/oauth/authorize?state=test');
+
+    // Second /next returns the manual_code prompt
+    const second = (await (await app.request(`/login/${flowId}/next`)).json()) as {
+      id?: string;
+      type?: string;
+      prompt?: { type?: string };
+    };
+    assert.equal(second.type, 'prompt');
+    assert.equal(second.prompt?.type, 'manual_code');
+    assert.ok(second.id);
+
+    const respond = await app.request(`/login/${flowId}/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: second.id, value: 'code_123' }),
+    });
+    assert.equal(respond.status, 200);
+
+    const done = (await (await app.request(`/login/${flowId}/next`)).json()) as { done?: boolean; error?: string | null };
+    assert.equal(done.done, true);
+    assert.equal(done.error, null);
+  });
 });

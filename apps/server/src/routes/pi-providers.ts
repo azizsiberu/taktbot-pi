@@ -52,10 +52,8 @@ export function createPiProviderRoutes(deps: { runner: PiRunner }): Hono {
   };
 
   const nextState = (flow: LoginFlow): Promise<LoginState | null> => {
-    const pendingIndex = flow.states.findIndex((state) => state.kind === 'pending');
-    if (pendingIndex >= 0) return Promise.resolve(flow.states.splice(pendingIndex, 1)[0] ?? null);
-    const eventIndex = flow.states.findIndex((state) => state.kind === 'event');
-    if (eventIndex >= 0) return Promise.resolve(flow.states.splice(eventIndex, 1)[0] ?? null);
+    const next = flow.states.shift();
+    if (next) return Promise.resolve(next);
     if (flow.done || flow.expiresAt <= Date.now()) return Promise.resolve(null);
     return new Promise((resolve) => flow.waiters.push(resolve));
   };

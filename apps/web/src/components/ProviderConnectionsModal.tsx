@@ -242,6 +242,33 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     return () => { mounted = false; };
   }, []);
 
+  useEffect(() => {
+    if (!loginFlowId || !prompt || prompt.details.type !== 'manual_code') return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void api.getPiLoginEvents(loginFlowId).then(async (status) => {
+        if (!active || !status.done) return;
+        window.clearInterval(timer);
+        if (status.error) {
+          setError(status.error);
+        } else {
+          await refreshProviders();
+          onProvidersChanged?.();
+          setNotice(`${activeProviderName ?? 'Provider'} is connected and ready to use.`);
+        }
+        setAuthEvent(null);
+        setLoginFlowId(null);
+        setPrompt(null);
+        setResponse('');
+        setActiveProviderName(null);
+      }).catch(() => undefined);
+    }, 1500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [loginFlowId, prompt, activeProviderName, onProvidersChanged]);
+
   const resetFlowState = () => {
     setLoginFlowId(null);
     setPrompt(null);
