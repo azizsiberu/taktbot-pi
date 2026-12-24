@@ -46,10 +46,6 @@ export function createPiProviderRoutes(deps: { runner: PiRunner }): Hono {
   const flows = new Map<string, LoginFlow>();
 
   const publish = (flow: LoginFlow, state: LoginState) => {
-    if (state.kind === 'event') {
-      flow.states.push(state);
-      return;
-    }
     const waiter = flow.waiters.shift();
     if (waiter) waiter(state);
     else flow.states.push(state);

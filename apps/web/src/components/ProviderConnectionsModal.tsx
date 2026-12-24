@@ -1379,15 +1379,15 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                     <div className="flex flex-wrap items-center gap-3">
                       <code className="rounded-lg bg-black/25 px-3 py-1 font-mono-tabular text-[15px] tracking-wide text-[var(--text-primary)]">{authEvent.userCode}</code>
                       {authEvent.verificationUri && (
-                        <a href={authEvent.verificationUri} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#7CC8FF] hover:underline">
+                        <a href={authEvent.verificationUri} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0099FF] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#1AA6FF]">
                           Open sign-in page <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       )}
                     </div>
                   )}
                   {authEvent.type === 'auth_url' && authEvent.url && (
-                    <a href={authEvent.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#7CC8FF] hover:underline">
-                      Continue sign-in <ExternalLink className="h-3.5 w-3.5" />
+                    <a href={authEvent.url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0099FF] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#1AA6FF]">
+                      Continue sign-in in browser <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
                   {authEvent.links?.map((link) => (
