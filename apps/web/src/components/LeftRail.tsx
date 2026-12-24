@@ -1,4 +1,4 @@
-﻿import {
+import {
   BookOpen,
   Check,
   Clock,
@@ -133,6 +133,7 @@ function RailInner({
   activeRuns,
   pendingSecretRoomIds,
   health,
+  usage,
   currentUser,
   installedPluginsCount,
   onToggleCollapse,
@@ -876,9 +877,11 @@ function RailInner({
                   }`}
                 />
                 <span className="truncate">
-                  {health
-                    ? `${health.providersConnected}/${health.providersTotal} providers`
-                    : 'Offline'}
+                  {usage?.quotas[0]
+                    ? `${usage.quotas[0].family} · ${usage.quotas[0].remainingPercent}% (${usage.quotas[0].window.replace(/\s+window$/i, '')})`
+                    : health
+                      ? `${health.providersConnected}/${health.providersTotal} providers`
+                      : 'Offline'}
                 </span>
               </div>
             </div>

@@ -88,21 +88,35 @@ export function createUsageRoutes(deps: { db: TaktDb; runner: AgentRunner }): Ho
       }
     }
 
-    const runtimeStatus = (await deps.runner.getRuntimeStatus?.()) ?? {
-      available: true,
-      version: null,
-      providers: [],
-    };
+    const forceRefresh = c.req.query('refresh') === '1';
+    const [runtimeStatus, providerQuotas] = await Promise.all([
+      Promise.resolve(deps.runner.getRuntimeStatus?.()).then((status) => status ?? {
+        available: true,
+        version: null,
+        providers: [],
+      }),
+      deps.runner.getProviderQuotas
+        ? deps.runner.getProviderQuotas({ force: forceRefresh }).catch(() => ({
+            accountUsageAvailable: false,
+            quotas: [],
+            remainingCredits: null,
+          }))
+        : Promise.resolve({
+            accountUsageAvailable: false,
+            quotas: [],
+            remainingCredits: null,
+          }),
+    ]);
     const providers = runtimeStatus.providers ?? [];
     const byBot = Array.from(byBotMap.values()).sort((a, b) => b.totalTokens - a.totalTokens);
 
     const payload: UsageResponse = {
       runtime: 'pi',
-      accountUsageAvailable: false,
+      accountUsageAvailable: providerQuotas.accountUsageAvailable,
       providersConnected: providers.filter((provider) => provider.connected).length,
       providersTotal: providers.length,
-      quotas: [],
-      remainingCredits: null,
+      quotas: providerQuotas.quotas,
+      remainingCredits: providerQuotas.remainingCredits,
       totals,
       byBot,
       fetchedAt: new Date().toISOString(),

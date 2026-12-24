@@ -4,6 +4,7 @@ import type {
   Bot,
   MessageSegment,
   PiModelOption,
+  QuotaBucket,
   TaktSseEvent,
   TokenUsage,
   ToolTraceItem,
@@ -47,11 +48,18 @@ export interface AgentRuntimeStatus {
   providers?: RuntimeProviderStatus[];
 }
 
+export interface ProviderQuotaResult {
+  accountUsageAvailable: boolean;
+  quotas: QuotaBucket[];
+  remainingCredits: number | null;
+}
+
 /** Runtime contract used by Takt services independently of the agent harness. */
 export interface AgentRunner {
   run(params: RunExecutionParams): Promise<RunExecutionResult>;
   cancel(runId: string): boolean;
   listActiveRuns(): ActiveRunInfo[];
   getRuntimeStatus?(): AgentRuntimeStatus | Promise<AgentRuntimeStatus>;
+  getProviderQuotas?(options?: { force?: boolean }): Promise<ProviderQuotaResult>;
   listModels?(providerId?: string, options?: { force?: boolean }): Promise<PiModelOption[]>;
 }

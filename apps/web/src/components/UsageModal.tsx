@@ -169,8 +169,8 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
             ) : (
               <div className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 text-[12px] leading-[1.5] text-[var(--text-secondary)]">
                 {usage?.accountUsageAvailable
-                  ? 'The connected provider did not return quota details.'
-                  : 'Usage is tracked from local runs. Provider account quotas are not exposed.'}
+                  ? 'Live quota windows are temporarily unavailable from the connected provider. Click refresh to try again.'
+                  : 'Usage is tracked from local runs. Connect an OAuth subscription (OpenAI Codex / ChatGPT, Claude Pro/Max, or GitHub Copilot) to view live 5-hour & weekly limits.'}
               </div>
             )}
           </section>

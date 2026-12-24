@@ -23,7 +23,7 @@ import type { Credential, CredentialStore } from '@earendil-works/pi-ai';
 import type { TaktDb } from '../db/index.js';
 import { appMeta } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
-import type { AgentRunner, RunExecutionParams, RunExecutionResult } from './runner.js';
+import type { AgentRunner, ProviderQuotaResult, RunExecutionParams, RunExecutionResult } from './runner.js';
 import { connectPiInternalTools } from './pi-internal-tools.js';
 import { connectPiComposioTools, type PiComposioToolBridge } from './pi-composio-tools.js';
 import { preparePiAttachments } from './pi-attachments.js';
@@ -38,6 +38,11 @@ import {
   toPublicCustomModel,
   upsertCustomPiEndpoint,
 } from '../services/pi-custom-providers.js';
+import {
+  fetchProviderQuotas,
+  SUPPORTED_OAUTH_QUOTA_PROVIDERS,
+  type StoredOAuthQuotaCredential,
+} from '../services/pi-provider-quotas.js';
 
 interface PiRunnerOptions {
   agentDir: string;
@@ -377,6 +382,7 @@ export class PiRunner implements AgentRunner {
   private readonly internalToken: string;
   private readonly activeRuns = new Map<string, ActivePiRun>();
   private readonly modelCache = new PiModelDiscoveryCache();
+  private quotaCache: { fetchedAt: number; result: ProviderQuotaResult } | null = null;
   private readonly runtimeFactory?: () => Promise<ModelRuntime>;
 
   async listProviders(): Promise<PiProviderOption[]> {
@@ -496,6 +502,7 @@ export class PiRunner implements AgentRunner {
     } finally {
       await runtime.settleCredentialWrites();
       this.invalidateProviderModelCache(providerId);
+      this.quotaCache = null;
     }
   }
 
@@ -518,6 +525,7 @@ export class PiRunner implements AgentRunner {
       }
       await runtime.settleCredentialWrites();
       this.invalidateProviderModelCache(providerId);
+      this.quotaCache = null;
     }
   }
 
@@ -563,6 +571,50 @@ export class PiRunner implements AgentRunner {
     } catch {
       return { available: false, version: null, providers: [] };
     }
+  }
+
+  async getProviderQuotas(options?: { force?: boolean }): Promise<ProviderQuotaResult> {
+    const QUOTA_CACHE_TTL_MS = 60_000;
+    if (!options?.force && this.quotaCache && Date.now() - this.quotaCache.fetchedAt < QUOTA_CACHE_TTL_MS) {
+      return this.quotaCache.result;
+    }
+
+    const credentialStore = new EncryptedPiCredentialStore(this.db, this.sessionSecret);
+    const storedList = await credentialStore.list();
+    const candidateIds = storedList
+      .filter((entry) => entry.type === 'oauth' && SUPPORTED_OAUTH_QUOTA_PROVIDERS.has(entry.providerId))
+      .map((entry) => entry.providerId);
+
+    if (candidateIds.length === 0) {
+      const empty: ProviderQuotaResult = { accountUsageAvailable: false, quotas: [], remainingCredits: null };
+      this.quotaCache = { fetchedAt: Date.now(), result: empty };
+      return empty;
+    }
+
+    const runtime = await this.createRuntime();
+    const resolvedCreds: StoredOAuthQuotaCredential[] = [];
+    try {
+      for (const providerId of candidateIds) {
+        // Trigger automatic OAuth token refresh if expired before reading stored token details.
+        await runtime.getAuth(providerId).catch(() => undefined);
+        const cred = await credentialStore.read(providerId);
+        if (!cred || cred.type !== 'oauth') continue;
+        const extra = cred as unknown as { accountId?: unknown; enterpriseUrl?: unknown };
+        resolvedCreds.push({
+          providerId,
+          access: cred.access,
+          refresh: cred.refresh,
+          accountId: typeof extra.accountId === 'string' ? extra.accountId : undefined,
+          enterpriseUrl: typeof extra.enterpriseUrl === 'string' ? extra.enterpriseUrl : undefined,
+        });
+      }
+    } finally {
+      await runtime.settleCredentialWrites();
+    }
+
+    const result = await fetchProviderQuotas(resolvedCreds);
+    this.quotaCache = { fetchedAt: Date.now(), result };
+    return result;
   }
 
   listActiveRuns(): ActiveRunInfo[] {
