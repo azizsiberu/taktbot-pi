@@ -251,6 +251,27 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     setActiveProviderName(null);
   };
 
+  const mergeAuthEvent = (prev: AuthEventView | null, next: AuthEventView): AuthEventView => {
+    if (next.type === 'progress' && prev && (prev.type === 'auth_url' || prev.type === 'device_code')) {
+      return {
+        ...prev,
+        message: next.message ?? prev.message,
+        instructions: next.instructions ?? prev.instructions,
+        links: next.links && next.links.length > 0 ? next.links : prev.links,
+      };
+    }
+    return next;
+  };
+
+  const handleIncomingAuthEvent = (nextEvent: AuthEventView) => {
+    setAuthEvent((prev) => mergeAuthEvent(prev, nextEvent));
+    if (nextEvent.type === 'auth_url' && nextEvent.url) {
+      window.open(nextEvent.url, '_blank', 'noopener,noreferrer');
+    } else if (nextEvent.type === 'device_code' && nextEvent.verificationUri) {
+      window.open(nextEvent.verificationUri, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   const startLogin = async (provider: PiProviderOption, method: PiAuthMethod) => {
     setError(null);
     setNotice(null);
@@ -273,7 +294,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
           return;
         }
         if (next.type === 'event' && next.event) {
-          setAuthEvent(next.event);
+          handleIncomingAuthEvent(next.event);
           await new Promise((resolve) => window.setTimeout(resolve, 250));
           continue;
         }
@@ -317,7 +338,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
           return;
         }
         if (next.type === 'event' && next.event) {
-          setAuthEvent(next.event);
+          handleIncomingAuthEvent(next.event);
           await new Promise((resolve) => window.setTimeout(resolve, 250));
           continue;
         }

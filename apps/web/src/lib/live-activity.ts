@@ -90,6 +90,18 @@ export function describeToolTraceActivity(trace: ToolTraceItem): string {
   if (mcpToolName === 'takt_install_skill' || mcpToolName === 'takt_install_plugin') {
     return 'Installing extension / skill';
   }
+  if (mcpToolName === 'takt_delete_bot') {
+    return 'Removing unused bot';
+  }
+  if (mcpToolName === 'takt_clear_room_history' || mcpToolName === 'takt_clear_all_chats') {
+    return 'Clearing chat history';
+  }
+  if (mcpToolName === 'takt_delete_room') {
+    return 'Deleting room or thread';
+  }
+  if (mcpToolName.startsWith('takt_shared_')) {
+    return 'Accessing Shared Workspace';
+  }
 
   // 3. Built-in file / search / command / web tools
   const pathParam =

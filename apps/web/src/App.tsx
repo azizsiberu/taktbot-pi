@@ -1213,6 +1213,61 @@ export function App() {
         }
         break;
       }
+
+      case 'room.cleared': {
+        setMessagesByRoom((prev) => {
+          const existing = prev[event.roomId];
+          const kept = event.preserveMessageId && existing
+            ? existing.items.filter((m) => m.id === event.preserveMessageId)
+            : [];
+          return {
+            ...prev,
+            [event.roomId]: {
+              items: kept,
+              hasMore: false,
+              nextCursor: null,
+              loaded: true,
+              loadingMore: false,
+            },
+          };
+        });
+        setRooms((prev) =>
+          prev.map((room) =>
+            room.id === event.roomId
+              ? {
+                  ...room,
+                  lastMessagePreview: null,
+                  lastMessageAt: null,
+                  unreadCount: 0,
+                  sessions: [],
+                  updatedAt: event.timestamp,
+                }
+              : room
+          )
+        );
+        if (event.roomId === activeRoomIdRef.current) {
+          setReplyToMessage(null);
+        }
+        break;
+      }
+
+      case 'room.deleted': {
+        setMessagesByRoom((prev) => {
+          if (!(event.roomId in prev)) return prev;
+          const next = { ...prev };
+          delete next[event.roomId];
+          return next;
+        });
+        setRooms((prev) => {
+          const remaining = prev.filter((r) => r.id !== event.roomId);
+          if (activeRoomIdRef.current === event.roomId) {
+            const fallback = remaining.find((r) => r.id === 'room_hq') ?? remaining[0] ?? null;
+            setActiveRoomId(fallback?.id ?? null);
+          }
+          return remaining;
+        });
+        break;
+      }
     }
   }, [loadWorkspace, upsertSecretRequest, updateRoomMessages]);
 
@@ -1359,6 +1414,62 @@ export function App() {
               };
             })
           );
+          break;
+        }
+        case 'room.cleared': {
+          setMessagesByRoom((prev) => {
+            const existing = prev[event.roomId];
+            const kept = event.preserveMessageId && existing
+              ? existing.items.filter((m) => m.id === event.preserveMessageId)
+              : [];
+            return {
+              ...prev,
+              [event.roomId]: {
+                items: kept,
+                hasMore: false,
+                nextCursor: null,
+                loaded: true,
+                loadingMore: false,
+              },
+            };
+          });
+          setRooms((prev) =>
+            prev.map((room) =>
+              room.id === event.roomId
+                ? {
+                    ...room,
+                    lastMessagePreview: null,
+                    lastMessageAt: null,
+                    unreadCount: 0,
+                    sessions: [],
+                    updatedAt: event.timestamp,
+                  }
+                : room
+            )
+          );
+          break;
+        }
+        case 'room.deleted': {
+          setMessagesByRoom((prev) => {
+            if (!(event.roomId in prev)) return prev;
+            const next = { ...prev };
+            delete next[event.roomId];
+            return next;
+          });
+          setRooms((prev) => prev.filter((r) => r.id !== event.roomId));
+          break;
+        }
+        case 'bot.deleted': {
+          setBots((prev) => prev.filter((b) => b.id !== event.botId));
+          setRooms((prev) =>
+            prev.map((room) => ({
+              ...room,
+              participantBotIds: room.participantBotIds.filter((id) => id !== event.botId),
+            }))
+          );
+          if (selectedBotId === event.botId) {
+            setSelectedBotId('bot_chief');
+          }
           break;
         }
       }

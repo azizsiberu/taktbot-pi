@@ -30,6 +30,7 @@ import {
 } from './services/auth.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createBotsRoutes } from './routes/bots.js';
+import { createSharedWorkspaceRoutes } from './routes/shared-workspace.js';
 import { createRoomsRoutes } from './routes/rooms.js';
 import { createRunsRoutes } from './routes/runs.js';
 import { createModelsRoutes } from './routes/models.js';
@@ -378,6 +379,14 @@ export function createTaktApp(opts: {
       db: opts.db,
       botsDir: opts.config.botsDir,
       control: { port: opts.config.port, internalToken: opts.config.internalToken },
+      streamHub,
+    })
+  );
+  app.route(
+    '/api/shared-files',
+    createSharedWorkspaceRoutes({
+      db: opts.db,
+      botsDir: opts.config.botsDir,
     })
   );
   app.route(

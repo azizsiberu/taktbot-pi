@@ -1,4 +1,4 @@
-﻿export * from './pi-model-capabilities.js';
+export * from './pi-model-capabilities.js';
 import type {
   PiModelCapabilitySource,
   PiModelInputModality,
@@ -845,6 +845,22 @@ export type TaktSseEvent =
       type: 'job.updated';
       roomId: string;
       job: BackgroundJob;
+      timestamp: string;
+    }
+  | {
+      type: 'room.cleared';
+      roomId: string;
+      preserveMessageId?: string | null;
+      timestamp: string;
+    }
+  | {
+      type: 'room.deleted';
+      roomId: string;
+      timestamp: string;
+    }
+  | {
+      type: 'bot.deleted';
+      botId: string;
       timestamp: string;
     };
 

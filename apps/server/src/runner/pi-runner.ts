@@ -695,6 +695,7 @@ export class PiRunner implements AgentRunner {
       const builtinTools = createPiBuiltinTools({
         cwd: workspaceCwd,
         permissionMode: params.bot.permissionMode,
+        extraEnv: params.extraEnv,
       });
       const customTools = [
         ...builtinTools,

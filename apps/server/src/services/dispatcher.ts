@@ -182,6 +182,7 @@ export class MessageDispatcher {
   private readonly canceledQueuedRuns = new Set<string>();
   private readonly steeredMessageIds = new Set<string>();
   private readonly userCanceledRunIds = new Set<string>();
+  private readonly clearedRunIds = new Set<string>();
   private readonly liveRuns = new Map<string, LiveRun>();
   /** Earliest unfinished run for a room+bot. User follow-ups steer this run instead of queueing. */
   private readonly sessionLiveRun = new Map<string, string>();
@@ -194,6 +195,18 @@ export class MessageDispatcher {
     this.printTimeout = deps.printTimeout;
     this.sessionSecret = deps.sessionSecret;
     this.jobManager = deps.jobManager ?? null;
+  }
+
+  /**
+   * Prevent in-flight runs in `roomId` from re-persisting their old session ID
+   * after the room's chat history and sessions have been cleared.
+   */
+  markRoomCleared(roomId: string): void {
+    for (const [runId, info] of this.trackedRuns.entries()) {
+      if (info.roomId === roomId) {
+        this.clearedRunIds.add(runId);
+      }
+    }
   }
 
   /**
@@ -907,7 +920,9 @@ export class MessageDispatcher {
             onEvent: (event) => {
               if (event.type === 'run.init' && event.conversationId) {
                 live.conversationId = event.conversationId;
-                this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
+                if (!this.clearedRunIds.has(runId)) {
+                  this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
+                }
               }
               if (event.type === 'run.done' || event.type === 'run.error') {
                 iterationTerminal = event;
@@ -937,7 +952,9 @@ export class MessageDispatcher {
           live.started = false;
           if (iteration.conversationId) {
             live.conversationId = iteration.conversationId;
-            this.upsertSession(opts.room.id, opts.bot.id, iteration.conversationId);
+            if (!this.clearedRunIds.has(runId)) {
+              this.upsertSession(opts.room.id, opts.bot.id, iteration.conversationId);
+            }
           }
           if (iteration.contentMd.trim()) live.producedTexts.push(iteration.contentMd.trim());
           if (iteration.thoughts) mergedThoughts = mergedThoughts ? `${mergedThoughts}\n${iteration.thoughts}` : iteration.thoughts;
@@ -1095,6 +1112,7 @@ export class MessageDispatcher {
         } finally {
           this.releaseLiveRun(live);
           this.userCanceledRunIds.delete(runId);
+          this.clearedRunIds.delete(runId);
           this.trackedRuns.delete(runId);
           this.canceledQueuedRuns.delete(runId);
         }

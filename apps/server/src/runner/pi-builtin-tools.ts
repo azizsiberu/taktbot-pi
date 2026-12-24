@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import type {
   ExtensionAPI,
@@ -202,11 +202,28 @@ const SAFE_SHELL_ENV_KEYS = [
   'TERM', 'LANG', 'LC_ALL', 'MSYSTEM', 'ProgramFiles', 'ProgramFiles(x86)',
 ];
 
-function sanitizedShellEnv(source: NodeJS.ProcessEnv, workspaceRoot: string): NodeJS.ProcessEnv {
+const RESERVED_SHELL_ENV_KEYS = new Set([
+  'HOME',
+  'USERPROFILE',
+  'TAKT_TASK_TOKEN',
+  'TAKT_INTERNAL_TOKEN',
+]);
+
+function sanitizedShellEnv(
+  source: NodeJS.ProcessEnv,
+  workspaceRoot: string,
+  extraEnv?: Record<string, string>
+): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const key of SAFE_SHELL_ENV_KEYS) {
     const value = source[key];
     if (typeof value === 'string' && value) env[key] = value;
+  }
+  if (extraEnv) {
+    for (const [key, value] of Object.entries(extraEnv)) {
+      if (RESERVED_SHELL_ENV_KEYS.has(key)) continue;
+      if (typeof value === 'string' && value) env[key] = value;
+    }
   }
   // Keep home-shaped variables inside the workspace so tools do not wander out.
   env.HOME = workspaceRoot;
@@ -271,6 +288,7 @@ function wrapBashTool(definition: ToolDefinition<any, any, any>, policy: PiToolP
 export function createPiBuiltinTools(options: {
   cwd: string;
   permissionMode: PermissionMode | string | null | undefined;
+  extraEnv?: Record<string, string>;
 }): ToolDefinition[] {
   fs.mkdirSync(options.cwd, { recursive: true });
   const workspaceRoot = fs.realpathSync.native(options.cwd);
@@ -302,7 +320,7 @@ export function createPiBuiltinTools(options: {
       spawnHook: (context) => ({
         command: context.command,
         cwd: workspaceRoot,
-        env: sanitizedShellEnv(context.env, workspaceRoot),
+        env: sanitizedShellEnv(context.env, workspaceRoot, options.extraEnv),
       }),
     });
     tools.push(wrapBashTool(baseBash, policy, workspaceRoot));

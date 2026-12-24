@@ -166,6 +166,22 @@ const TOOLS = [
     },
   },
   {
+    name: 'takt_delete_bot',
+    description:
+      'Delete an unused specialist bot by handle (e.g. @oldbot) or ID, cleaning up its DM rooms and group room memberships. Never deletes @chief (Chief of Staff). Optionally delete its workspace directory.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bot: { type: 'string', description: 'Bot handle (e.g. @oldbot), name, or ID' },
+        deleteWorkspace: {
+          type: 'boolean',
+          description: 'If true, also remove the bot workspace directory from disk (default false)',
+        },
+      },
+      required: ['bot'],
+    },
+  },
+  {
     name: 'takt_install_skill',
     description: 'Install or update a skill (.agents/skills/<slug>/SKILL.md) on a specific bot, either from Markdown content or by importing from a URL/GitHub link.',
     inputSchema: {
@@ -201,6 +217,111 @@ const TOOLS = [
         autoRelay: { type: 'boolean', description: 'Enable automatic bot-to-bot @mention handoff' },
       },
       required: ['title'],
+    },
+  },
+  {
+    name: 'takt_clear_room_history',
+    description:
+      'Clear chat history (messages, attachments, and conversation session) in a room or thread while preserving all bots, skills, MCP servers, rules, and Knowledge Base memories. Defaults to the current room when room is omitted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        room: {
+          type: 'string',
+          description: 'Optional room ID, room title (e.g. #hq, ops-chat), or "current" (defaults to the current room)',
+        },
+      },
+    },
+  },
+  {
+    name: 'takt_clear_all_chats',
+    description:
+      'Clear chat history (messages, attachments, and conversation sessions) across all rooms and threads in Takt. Preserves all bots, skills, MCP servers, rules, Knowledge Base memories, routines, secrets, #hq, and root personal DM rooms.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deleteThreads: {
+          type: 'boolean',
+          description: 'If true, also delete secondary child threads while keeping #hq and root DM rooms (default false)',
+        },
+      },
+    },
+  },
+  {
+    name: 'takt_delete_room',
+    description:
+      'Delete a secondary group room or child thread by ID or title. Core rooms (#hq and root personal DM rooms) cannot be deleted — use takt_clear_room_history for those instead.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        room: { type: 'string', description: 'Room or thread ID or title to delete' },
+      },
+      required: ['room'],
+    },
+  },
+  {
+    name: 'takt_shared_list',
+    description: 'List all files currently stored in the cross-bot Shared Workspace.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'takt_shared_put',
+    description:
+      'Share a file from your bot workspace into the cross-bot Shared Workspace (by sourcePath), or write text content directly to sharedPath.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourcePath: {
+          type: 'string',
+          description: 'Path inside your bot workspace to copy into Shared Workspace (omit if writing content directly)',
+        },
+        sharedPath: {
+          type: 'string',
+          description: 'Relative destination path inside Shared Workspace (e.g. "handoff/spec.md")',
+        },
+        content: {
+          type: 'string',
+          description: 'Optional UTF-8 text content to write directly to sharedPath when sourcePath is omitted',
+        },
+      },
+    },
+  },
+  {
+    name: 'takt_shared_get',
+    description:
+      'Copy a file from the cross-bot Shared Workspace into your own bot workspace (defaults to workspace/<filename>) so your file/bash tools can use it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sharedPath: { type: 'string', description: 'Relative path inside Shared Workspace' },
+        targetPath: {
+          type: 'string',
+          description: 'Optional destination path inside your bot workspace (defaults to workspace/<basename>)',
+        },
+      },
+      required: ['sharedPath'],
+    },
+  },
+  {
+    name: 'takt_shared_read',
+    description: 'Read text content directly from a file in the cross-bot Shared Workspace without copying it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sharedPath: { type: 'string', description: 'Relative path inside Shared Workspace' },
+      },
+      required: ['sharedPath'],
+    },
+  },
+  {
+    name: 'takt_shared_delete',
+    description: 'Delete a file from the cross-bot Shared Workspace.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sharedPath: { type: 'string', description: 'Relative path inside Shared Workspace' },
+      },
+      required: ['sharedPath'],
     },
   },
   {
@@ -526,6 +647,115 @@ async function executeTool(name, args = {}) {
       });
     }
 
+    case 'takt_delete_bot': {
+      const target = await resolveBotId(args.bot);
+      if (target.id === 'bot_chief') {
+        throw new Error('Cannot delete @chief (Chief of Staff).');
+      }
+      const qs = args.deleteWorkspace === true ? '?deleteWorkspace=1' : '';
+      return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}${qs}`, {
+        method: 'DELETE',
+      });
+    }
+
+    case 'takt_clear_room_history': {
+      const ref = typeof args.room === 'string' ? args.room.trim() : '';
+      let targetRoomId = '';
+      if (!ref || ref.toLowerCase() === 'current') {
+        targetRoomId = process.env.TAKT_ROOM_ID || '';
+        if (!targetRoomId) {
+          throw new Error('Missing current room context; specify a room ID or title.');
+        }
+      } else {
+        const targetRoom = await resolveRoomId(ref);
+        targetRoomId = targetRoom.id;
+      }
+      return await apiFetch(`/api/rooms/${encodeURIComponent(targetRoomId)}/clear`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(process.env.TAKT_RUN_ID ? { preserveRunId: process.env.TAKT_RUN_ID } : {}),
+        }),
+      });
+    }
+
+    case 'takt_clear_all_chats': {
+      return await apiFetch('/api/rooms/clear-all', {
+        method: 'POST',
+        body: JSON.stringify({
+          deleteThreads: args.deleteThreads === true,
+          ...(process.env.TAKT_RUN_ID ? { preserveRunId: process.env.TAKT_RUN_ID } : {}),
+        }),
+      });
+    }
+
+    case 'takt_delete_room': {
+      const targetRoom = await resolveRoomId(args.room);
+      if (targetRoom.id === 'room_hq' || (targetRoom.type === 'direct' && !targetRoom.parentRoomId)) {
+        throw new Error(
+          `Cannot delete core room "${targetRoom.title}" (${targetRoom.id}). Use takt_clear_room_history to clear its chat history while preserving the room, bots, and skills.`
+        );
+      }
+      return await apiFetch(`/api/rooms/${encodeURIComponent(targetRoom.id)}`, {
+        method: 'DELETE',
+      });
+    }
+
+    case 'takt_shared_list': {
+      return await apiFetch('/api/shared-files');
+    }
+
+    case 'takt_shared_put': {
+      if (typeof args.sourcePath === 'string' && args.sourcePath.trim()) {
+        const botId = process.env.TAKT_BOT_ID || '';
+        if (!botId) throw new Error('Missing TAKT_BOT_ID runtime context.');
+        return await apiFetch('/api/shared-files/copy-from-bot', {
+          method: 'POST',
+          body: JSON.stringify({
+            botId,
+            sourcePath: args.sourcePath,
+            ...(typeof args.sharedPath === 'string' && args.sharedPath.trim()
+              ? { targetPath: args.sharedPath }
+              : {}),
+          }),
+        });
+      }
+      if (typeof args.content === 'string') {
+        return await apiFetch('/api/shared-files/write', {
+          method: 'POST',
+          body: JSON.stringify({
+            path: args.sharedPath,
+            content: args.content,
+          }),
+        });
+      }
+      throw new Error('Provide either sourcePath (file in your workspace) or content + sharedPath.');
+    }
+
+    case 'takt_shared_get': {
+      const botId = process.env.TAKT_BOT_ID || '';
+      if (!botId) throw new Error('Missing TAKT_BOT_ID runtime context.');
+      return await apiFetch('/api/shared-files/copy-to-bot', {
+        method: 'POST',
+        body: JSON.stringify({
+          botId,
+          sourcePath: args.sharedPath,
+          ...(typeof args.targetPath === 'string' && args.targetPath.trim()
+            ? { targetPath: args.targetPath }
+            : {}),
+        }),
+      });
+    }
+
+    case 'takt_shared_read': {
+      return await apiFetch(`/api/shared-files/content?path=${encodeURIComponent(args.sharedPath)}`);
+    }
+
+    case 'takt_shared_delete': {
+      return await apiFetch(`/api/shared-files?path=${encodeURIComponent(args.sharedPath)}`, {
+        method: 'DELETE',
+      });
+    }
+
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
@@ -584,6 +814,11 @@ rl.on('line', async (line) => {
     'takt_job_status',
     'takt_update_job_followup',
     'takt_cancel_job',
+    'takt_shared_list',
+    'takt_shared_put',
+    'takt_shared_get',
+    'takt_shared_read',
+    'takt_shared_delete',
   ];
 
   if (method === 'tools/list') {

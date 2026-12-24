@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { CreateRoomInput, MessageAttachment, Room, SendMessageInput, UpdateRoomInput } from '@takt/shared';
@@ -312,18 +312,135 @@ export function createRoomsRoutes(deps: {
     });
   });
 
+  const cleanupRoomAttachmentsFromDisk = (roomId: string): number => {
+    const attachments = deps.db
+      .select()
+      .from(roomAttachments)
+      .where(eq(roomAttachments.roomId, roomId))
+      .all();
+    for (const att of attachments) {
+      try {
+        if (att.diskPath && fs.existsSync(att.diskPath)) {
+          fs.unlinkSync(att.diskPath);
+        }
+      } catch {
+        // ignore file cleanup errors
+      }
+    }
+    return attachments.length;
+  };
+
+  const clearRoomHistory = (
+    roomId: string,
+    opts?: { preserveRunId?: string | null }
+  ): { deletedMessages: number; deletedAttachments: number; preservedMessageId: string | null } => {
+    const now = new Date().toISOString();
+    const preserveRunId = opts?.preserveRunId?.trim() || null;
+    const preservedRow = preserveRunId
+      ? deps.db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(and(eq(messages.roomId, roomId), eq(messages.runId, preserveRunId)))
+          .get()
+      : null;
+    const preservedMessageId = preservedRow?.id ?? null;
+
+    const deletedAttachments = cleanupRoomAttachmentsFromDisk(roomId);
+    deps.db.delete(roomAttachments).where(eq(roomAttachments.roomId, roomId)).run();
+
+    const deletedMsgResult = preservedMessageId
+      ? deps.db
+          .delete(messages)
+          .where(and(eq(messages.roomId, roomId), ne(messages.id, preservedMessageId)))
+          .run()
+      : deps.db.delete(messages).where(eq(messages.roomId, roomId)).run();
+
+    deps.db.delete(roomBotSessions).where(eq(roomBotSessions.roomId, roomId)).run();
+    deps.dispatcher.markRoomCleared(roomId);
+
+    deps.db.update(rooms).set({ updatedAt: now }).where(eq(rooms.id, roomId)).run();
+
+    deps.streamHub.publishRoom(roomId, {
+      type: 'room.cleared',
+      roomId,
+      preserveMessageId: preservedMessageId,
+      timestamp: now,
+    });
+
+    return {
+      deletedMessages: deletedMsgResult.changes ?? 0,
+      deletedAttachments,
+      preservedMessageId,
+    };
+  };
+
+  app.post('/clear-all', async (c) => {
+    let body: { preserveRunId?: string; deleteThreads?: boolean } = {};
+    try {
+      body = (await c.req.json()) as { preserveRunId?: string; deleteThreads?: boolean };
+    } catch {
+      body = {};
+    }
+
+    const preserveRunId = typeof body.preserveRunId === 'string' ? body.preserveRunId.trim() : '';
+    const deleteThreads = body.deleteThreads === true;
+    const allRooms = deps.db.select().from(rooms).all();
+
+    let clearedRooms = 0;
+    let deletedThreads = 0;
+    let deletedMessages = 0;
+    let deletedAttachments = 0;
+
+    for (const room of allRooms) {
+      if (deleteThreads && room.parentRoomId) {
+        deletedAttachments += cleanupRoomAttachmentsFromDisk(room.id);
+        const metaKey = `${MAIN_THREAD_META_PREFIX}${getRoomFamilyKey(room)}`;
+        const metaRow = deps.db.select().from(appMeta).where(eq(appMeta.key, metaKey)).get();
+        if (metaRow?.value === room.id) {
+          deps.db.delete(appMeta).where(eq(appMeta.key, metaKey)).run();
+        }
+        deps.db.delete(rooms).where(eq(rooms.id, room.id)).run();
+        deps.streamHub.publishRoom(room.id, {
+          type: 'room.deleted',
+          roomId: room.id,
+          timestamp: new Date().toISOString(),
+        });
+        deletedThreads++;
+      } else {
+        const result = clearRoomHistory(room.id, { preserveRunId: preserveRunId || null });
+        clearedRooms++;
+        deletedMessages += result.deletedMessages;
+        deletedAttachments += result.deletedAttachments;
+      }
+    }
+
+    return c.json({
+      cleared: true,
+      clearedRooms,
+      deletedThreads,
+      deletedMessages,
+      deletedAttachments,
+    });
+  });
+
   app.delete('/:id', (c) => {
     const id = c.req.param('id');
     const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
     if (!existing) {
       return c.json({ error: 'Room not found' }, 404);
     }
+    cleanupRoomAttachmentsFromDisk(id);
     const metaKey = `${MAIN_THREAD_META_PREFIX}${getRoomFamilyKey(existing)}`;
     const metaRow = deps.db.select().from(appMeta).where(eq(appMeta.key, metaKey)).get();
     if (metaRow?.value === id) {
       deps.db.delete(appMeta).where(eq(appMeta.key, metaKey)).run();
     }
     deps.db.delete(rooms).where(eq(rooms.id, id)).run();
+    deps.streamHub.publishRoom(id, {
+      type: 'room.deleted',
+      roomId: id,
+      timestamp: new Date().toISOString(),
+    });
     return c.json({ deleted: true, id });
   });
 
@@ -346,38 +463,25 @@ export function createRoomsRoutes(deps: {
     return c.json({ roomId: id, familyKey, isMainThread: true });
   });
 
-  app.post('/:id/clear', (c) => {
+  app.post('/:id/clear', async (c) => {
     const id = c.req.param('id');
     const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
     if (!existing) {
       return c.json({ error: 'Room not found' }, 404);
     }
 
-    const attachments = deps.db
-      .select()
-      .from(roomAttachments)
-      .where(eq(roomAttachments.roomId, id))
-      .all();
-    for (const att of attachments) {
-      try {
-        if (att.diskPath && fs.existsSync(att.diskPath)) {
-          fs.unlinkSync(att.diskPath);
-        }
-      } catch {
-        // ignore file cleanup errors
+    let preserveRunId: string | null = null;
+    try {
+      const body = (await c.req.json()) as { preserveRunId?: string };
+      if (typeof body?.preserveRunId === 'string' && body.preserveRunId.trim()) {
+        preserveRunId = body.preserveRunId.trim();
       }
+    } catch {
+      // optional body
     }
 
-    deps.db.delete(roomAttachments).where(eq(roomAttachments.roomId, id)).run();
-    deps.db.delete(messages).where(eq(messages.roomId, id)).run();
-    deps.db.delete(roomBotSessions).where(eq(roomBotSessions.roomId, id)).run();
-    deps.db
-      .update(rooms)
-      .set({ updatedAt: new Date().toISOString() })
-      .where(eq(rooms.id, id))
-      .run();
-
-    return c.json({ cleared: true, roomId: id });
+    const result = clearRoomHistory(id, { preserveRunId });
+    return c.json({ cleared: true, roomId: id, ...result });
   });
 
   /** Room-wide SSE stream for live bot-to-bot handoffs & streaming deltas */

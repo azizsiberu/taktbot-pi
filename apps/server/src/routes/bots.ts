@@ -14,6 +14,7 @@ import type {
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow } from '../db/index.js';
 import { bots, messages, roomAttachments, rooms } from '../db/schema.js';
+import type { StreamHub } from '../runner/stream-hub.js';
 import { ensureRoomRead } from '../services/room-reads.js';
 import { serveFileWithRange } from '../services/attachments.js';
 import {
@@ -53,6 +54,7 @@ export function createBotsRoutes(deps: {
   db: TaktDb;
   botsDir: string;
   control?: { port?: number; internalToken?: string };
+  streamHub?: StreamHub;
 }): Hono {
   const app = new Hono();
 
@@ -478,31 +480,69 @@ export function createBotsRoutes(deps: {
 
   app.delete('/:id', (c) => {
     const id = c.req.param('id');
+    if (id === 'bot_chief') {
+      return c.json({ error: 'Cannot delete @chief (Chief of Staff).' }, 400);
+    }
     const existing = deps.db.select().from(bots).where(eq(bots.id, id)).get();
     if (!existing) {
       return c.json({ error: 'Bot not found' }, 404);
     }
 
-    deps.db.delete(bots).where(eq(bots.id, id)).run();
+    const deleteWorkspace = c.req.query('deleteWorkspace') === '1';
+    const now = new Date().toISOString();
 
-    const hqRoom = deps.db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
-    if (hqRoom) {
+    // Clean up direct DM rooms owned by this bot and remove bot from group room participants
+    const allRooms = deps.db.select().from(rooms).all();
+    const deletedRoomIds: string[] = [];
+    for (const room of allRooms) {
+      if (room.type === 'direct' && room.defaultBotId === id) {
+        deps.db.delete(rooms).where(eq(rooms.id, room.id)).run();
+        deletedRoomIds.push(room.id);
+        continue;
+      }
       try {
-        const parsed = JSON.parse(hqRoom.participantBotIdsJson) as unknown;
-        if (Array.isArray(parsed)) {
+        const parsed = JSON.parse(room.participantBotIdsJson) as unknown;
+        if (Array.isArray(parsed) && parsed.includes(id)) {
           const filtered = parsed.filter((x): x is string => typeof x === 'string' && x !== id);
           deps.db
             .update(rooms)
             .set({ participantBotIdsJson: JSON.stringify(filtered) })
-            .where(eq(rooms.id, 'room_hq'))
+            .where(eq(rooms.id, room.id))
             .run();
         }
       } catch {
-        // ignore
+        // ignore malformed participantBotIdsJson
       }
     }
 
-    return c.json({ deleted: true, id });
+    deps.db.delete(bots).where(eq(bots.id, id)).run();
+
+    if (deleteWorkspace && existing.cwd) {
+      try {
+        const resolvedRoot = path.resolve(deps.botsDir);
+        const resolvedCwd = path.resolve(existing.cwd);
+        if (resolvedCwd.startsWith(resolvedRoot + path.sep) && fs.existsSync(resolvedCwd)) {
+          fs.rmSync(resolvedCwd, { recursive: true, force: true });
+        }
+      } catch {
+        // ignore filesystem cleanup errors
+      }
+    }
+
+    for (const deletedRoomId of deletedRoomIds) {
+      deps.streamHub?.publishRoom(deletedRoomId, {
+        type: 'room.deleted',
+        roomId: deletedRoomId,
+        timestamp: now,
+      });
+    }
+    deps.streamHub?.publishGlobal({
+      type: 'bot.deleted',
+      botId: id,
+      timestamp: now,
+    });
+
+    return c.json({ deleted: true, id, handle: existing.handle, deletedRoomIds });
   });
 
   return app;
