@@ -260,4 +260,87 @@ describe('Pi provider routes', () => {
     assert.equal(done.done, true);
     assert.equal(done.error, null);
   });
+
+  it('returns { pending: true } on /next poll timeout and accepts blank text responses', async () => {
+    let releaseDeviceFlow!: () => void;
+    const deviceReady = new Promise<void>((resolve) => {
+      releaseDeviceFlow = resolve;
+    });
+    const copilotRunner = {
+      ...mockRunner(),
+      async login(
+        _providerId: string,
+        _authType: 'api_key' | 'oauth',
+        interaction: {
+          prompt: (prompt: { type: 'text'; message: string; placeholder?: string }) => Promise<string>;
+          notify: (event: { type: 'device_code'; userCode: string; verificationUri: string }) => void;
+        }
+      ) {
+        const domain = await interaction.prompt({
+          type: 'text',
+          message: 'GitHub Enterprise URL/domain (blank for github.com)',
+          placeholder: 'company.ghe.com',
+        });
+        assert.equal(domain, '');
+        interaction.notify({
+          type: 'device_code',
+          userCode: 'ABCD-1234',
+          verificationUri: 'https://github.com/login/device',
+        });
+        await deviceReady;
+        return { providerId: 'github-copilot', credentialType: 'oauth' as const };
+      },
+    } as unknown as PiRunner;
+
+    const app = createPiProviderRoutes({ runner: copilotRunner, nextTimeoutMs: 60 });
+    const startResponse = await app.request('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId: 'github-copilot', authType: 'oauth' }),
+    });
+    assert.equal(startResponse.status, 202);
+    const { flowId } = (await startResponse.json()) as { flowId: string };
+
+    const domainPrompt = (await (await app.request(`/login/${flowId}/next`)).json()) as {
+      id?: string;
+      type?: string;
+      prompt?: { type?: string };
+    };
+    assert.equal(domainPrompt.type, 'prompt');
+    assert.equal(domainPrompt.prompt?.type, 'text');
+    assert.ok(domainPrompt.id);
+
+    // Blank response must be accepted for default github.com
+    const blankRespond = await app.request(`/login/${flowId}/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: domainPrompt.id, value: '' }),
+    });
+    assert.equal(blankRespond.status, 200);
+
+    const deviceEvent = (await (await app.request(`/login/${flowId}/next`)).json()) as {
+      type?: string;
+      event?: { type?: string; userCode?: string };
+    };
+    assert.equal(deviceEvent.type, 'event');
+    assert.equal(deviceEvent.event?.type, 'device_code');
+    assert.equal(deviceEvent.event?.userCode, 'ABCD-1234');
+
+    // While waiting for user authorization, /next returns { pending: true } after timeout
+    const heartbeat = (await (await app.request(`/login/${flowId}/next`)).json()) as {
+      pending?: boolean;
+      done?: boolean;
+    };
+    assert.equal(heartbeat.pending, true);
+    assert.equal(heartbeat.done, undefined);
+
+    // Completing device authorization delivers done on the next poll
+    releaseDeviceFlow();
+    const done = (await (await app.request(`/login/${flowId}/next`)).json()) as {
+      done?: boolean;
+      error?: string | null;
+    };
+    assert.equal(done.done, true);
+    assert.equal(done.error, null);
+  });
 });

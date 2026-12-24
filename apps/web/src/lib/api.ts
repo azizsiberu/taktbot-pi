@@ -149,6 +149,7 @@ export const api = {
   getPiLoginNext: (flowId: string) => request<{
     id?: string;
     type?: 'event' | 'prompt';
+    pending?: boolean;
     done?: boolean;
     error?: string | null;
     event?: { type: 'info' | 'auth_url' | 'device_code' | 'progress'; message?: string; url?: string; instructions?: string; links?: Array<{ url: string; label?: string }>; userCode?: string; verificationUri?: string; intervalSeconds?: number; expiresInSeconds?: number };

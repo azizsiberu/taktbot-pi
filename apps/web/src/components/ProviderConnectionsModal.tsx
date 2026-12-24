@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   Check,
   ChevronDown,
   Cloud,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
@@ -184,6 +185,8 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
   const [loginFlowId, setLoginFlowId] = useState<string | null>(null);
   const [promptBusy, setPromptBusy] = useState(false);
   const [activeProviderName, setActiveProviderName] = useState<string | null>(null);
+  const [copiedDeviceCode, setCopiedDeviceCode] = useState(false);
+  const canceledFlowIdRef = useRef<string | null>(null);
 
   const [customFormOpen, setCustomFormOpen] = useState(false);
   const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
@@ -204,6 +207,8 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
   const selectedCustomType = CUSTOM_API_TYPES.find((option) => option.value === customApiType) ?? CUSTOM_API_TYPES[0]!;
   const hasCustomModel = customModels.some((model) => model.id.trim().length > 0);
   const flowBusy = working !== null || prompt !== null || loginFlowId !== null;
+  const allowsEmptyPrompt = (details: AuthPromptView) =>
+    details.type === 'text' && /\b(blank|optional|press enter|leave empty)\b/i.test(details.message);
 
   const filteredProviders = useMemo(
     () => providers.filter((provider) => providerMatchesQuery(provider, query)),
@@ -250,7 +255,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
         if (!active || !status.done) return;
         window.clearInterval(timer);
         if (status.error) {
-          setError(status.error);
+          if (canceledFlowIdRef.current !== loginFlowId) setError(status.error);
         } else {
           await refreshProviders();
           onProvidersChanged?.();
@@ -276,10 +281,11 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     setWorking(null);
     setAuthEvent(null);
     setActiveProviderName(null);
+    setCopiedDeviceCode(false);
   };
 
   const mergeAuthEvent = (prev: AuthEventView | null, next: AuthEventView): AuthEventView => {
-    if (next.type === 'progress' && prev && (prev.type === 'auth_url' || prev.type === 'device_code')) {
+    if ((next.type === 'progress' || next.type === 'info') && prev && (prev.type === 'auth_url' || prev.type === 'device_code')) {
       return {
         ...prev,
         message: next.message ?? prev.message,
@@ -295,6 +301,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     if (nextEvent.type === 'auth_url' && nextEvent.url) {
       window.open(nextEvent.url, '_blank', 'noopener,noreferrer');
     } else if (nextEvent.type === 'device_code' && nextEvent.verificationUri) {
+      setCopiedDeviceCode(false);
       window.open(nextEvent.verificationUri, '_blank', 'noopener,noreferrer');
     }
   };
@@ -304,13 +311,20 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
     setNotice(null);
     setAuthEvent(null);
     setPrompt(null);
+    setCopiedDeviceCode(false);
     setActiveProviderName(provider.name);
     setWorking(provider.id);
+    let currentFlowId: string | null = null;
     try {
       const { flowId } = await api.startPiLogin(provider.id, method.type);
+      currentFlowId = flowId;
+      canceledFlowIdRef.current = null;
       setLoginFlowId(flowId);
       while (true) {
         const next = await api.getPiLoginNext(flowId);
+        if (next.pending) {
+          continue;
+        }
         if (next.done) {
           if (next.error) throw new Error(next.error);
           break;
@@ -334,7 +348,9 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
       setLoginFlowId(null);
       setActiveProviderName(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Provider sign-in failed.');
+      if (!currentFlowId || canceledFlowIdRef.current !== currentFlowId) {
+        setError(err instanceof Error ? err.message : 'Provider sign-in failed.');
+      }
       setAuthEvent(null);
       setLoginFlowId(null);
       setActiveProviderName(null);
@@ -345,7 +361,9 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
 
   const submitPrompt = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!prompt || !response.trim()) return;
+    if (!prompt) return;
+    const canSubmitEmpty = allowsEmptyPrompt(prompt.details);
+    if (!canSubmitEmpty && !response.trim()) return;
     const flowId = prompt.flowId;
     const providerName = activeProviderName ?? 'Provider';
     setPromptBusy(true);
@@ -356,6 +374,9 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
       setResponse('');
       while (true) {
         const next = await api.getPiLoginNext(flowId);
+        if (next.pending) {
+          continue;
+        }
         if (next.done) {
           if (next.error) throw new Error(next.error);
           break;
@@ -378,7 +399,9 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
       setLoginFlowId(null);
       setActiveProviderName(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not finish connecting this provider.');
+      if (canceledFlowIdRef.current !== flowId) {
+        setError(err instanceof Error ? err.message : 'Could not finish connecting this provider.');
+      }
       setAuthEvent(null);
       setLoginFlowId(null);
       setPrompt(null);
@@ -408,7 +431,10 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
   };
 
   const cancelLogin = async () => {
-    if (loginFlowId) await api.cancelPiLogin(loginFlowId).catch(() => undefined);
+    if (loginFlowId) {
+      canceledFlowIdRef.current = loginFlowId;
+      await api.cancelPiLogin(loginFlowId).catch(() => undefined);
+    }
     resetFlowState();
   };
 
@@ -1403,8 +1429,23 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                   {authEvent.message && <p>{authEvent.message}</p>}
                   {authEvent.instructions && <p>{authEvent.instructions}</p>}
                   {authEvent.type === 'device_code' && (
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <code className="rounded-lg bg-black/25 px-3 py-1 font-mono-tabular text-[15px] tracking-wide text-[var(--text-primary)]">{authEvent.userCode}</code>
+                      {authEvent.userCode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(authEvent.userCode ?? '').then(() => {
+                              setCopiedDeviceCode(true);
+                              window.setTimeout(() => setCopiedDeviceCode(false), 2000);
+                            }).catch(() => undefined);
+                          }}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                        >
+                          {copiedDeviceCode ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedDeviceCode ? 'Copied' : 'Copy code'}
+                        </button>
+                      )}
                       {authEvent.verificationUri && (
                         <a href={authEvent.verificationUri} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0099FF] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#1AA6FF]">
                           Open sign-in page <ExternalLink className="h-3.5 w-3.5" />
@@ -1435,7 +1476,11 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                       <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                         {prompt.details.type === 'secret'
                           ? 'Paste your credential below. It is stored encrypted on this server.'
-                          : 'Enter the code or value requested by your provider.'}
+                          : prompt.details.type === 'manual_code'
+                            ? 'Open the sign-in button above. If your browser lands on a localhost page that cannot load, copy the full URL from its address bar and paste it below.'
+                            : allowsEmptyPrompt(prompt.details)
+                              ? 'Leave the field blank to use the default option, then press Continue.'
+                              : 'Enter the code or value requested by your provider.'}
                       </p>
                     </div>
                     <button type="button" onClick={() => void cancelLogin()} disabled={promptBusy} className={`${QUIET_BUTTON} h-8 px-3`}>
@@ -1474,7 +1519,7 @@ export function ProviderConnectionsModal({ onClose, onProvidersChanged }: Provid
                   <div className="mt-4 flex justify-end">
                     <button
                       type="submit"
-                      disabled={!response.trim() || promptBusy}
+                      disabled={(!allowsEmptyPrompt(prompt.details) && !response.trim()) || promptBusy}
                       className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0099FF] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#1AA6FF] disabled:opacity-50"
                     >
                       {promptBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}

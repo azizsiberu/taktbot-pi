@@ -9,6 +9,7 @@ import {
 
 const MAX_PENDING_LOGINS = 4;
 const LOGIN_TTL_MS = 5 * 60_000;
+const DEFAULT_NEXT_POLL_TIMEOUT_MS = 25_000;
 
 type PendingPrompt = {
   kind: 'pending';
@@ -18,6 +19,10 @@ type PendingPrompt = {
   reject: (error: Error) => void;
 };
 type LoginState = PendingPrompt | { kind: 'event'; id: string; event: AuthEvent };
+type NextStateResult =
+  | { kind: 'state'; state: LoginState }
+  | { kind: 'done' }
+  | { kind: 'timeout' };
 interface LoginFlow {
   id: string;
   providerId: string;
@@ -41,9 +46,10 @@ function publicPrompt(prompt: AuthPrompt): PublicAuthPrompt {
   return { type: 'select', message: prompt.message, options: prompt.options };
 }
 
-export function createPiProviderRoutes(deps: { runner: PiRunner }): Hono {
+export function createPiProviderRoutes(deps: { runner: PiRunner; nextTimeoutMs?: number }): Hono {
   const app = new Hono();
   const flows = new Map<string, LoginFlow>();
+  const nextTimeoutMs = Math.max(50, deps.nextTimeoutMs ?? DEFAULT_NEXT_POLL_TIMEOUT_MS);
 
   const publish = (flow: LoginFlow, state: LoginState) => {
     const waiter = flow.waiters.shift();
@@ -51,11 +57,36 @@ export function createPiProviderRoutes(deps: { runner: PiRunner }): Hono {
     else flow.states.push(state);
   };
 
-  const nextState = (flow: LoginFlow): Promise<LoginState | null> => {
+  const nextState = (flow: LoginFlow, signal?: AbortSignal): Promise<NextStateResult> => {
     const next = flow.states.shift();
-    if (next) return Promise.resolve(next);
-    if (flow.done || flow.expiresAt <= Date.now()) return Promise.resolve(null);
-    return new Promise((resolve) => flow.waiters.push(resolve));
+    if (next) return Promise.resolve({ kind: 'state', state: next });
+    if (flow.done || flow.expiresAt <= Date.now()) return Promise.resolve({ kind: 'done' });
+    return new Promise((resolve) => {
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        const idx = flow.waiters.indexOf(onState);
+        if (idx >= 0) flow.waiters.splice(idx, 1);
+      };
+      const finish = (result: NextStateResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(result);
+      };
+      const onState = (state: LoginState | null) => {
+        finish(state ? { kind: 'state', state } : { kind: 'done' });
+      };
+      const onAbort = () => finish({ kind: 'timeout' });
+      const timer = setTimeout(() => finish({ kind: 'timeout' }), nextTimeoutMs);
+      if (signal?.aborted) {
+        finish({ kind: 'timeout' });
+        return;
+      }
+      signal?.addEventListener('abort', onAbort, { once: true });
+      flow.waiters.push(onState);
+    });
   };
 
   const stopFlow = (flow: LoginFlow, message: string) => {
@@ -204,8 +235,10 @@ export function createPiProviderRoutes(deps: { runner: PiRunner }): Hono {
   app.get('/login/:flowId/next', async (c) => {
     const flow = flows.get(c.req.param('flowId'));
     if (!flow) return c.json({ error: 'Sign-in session was not found or has expired.' }, 404);
-    const state = await nextState(flow);
-    if (!state) return c.json({ done: flow.done, error: flow.error });
+    const result = await nextState(flow, c.req.raw.signal);
+    if (result.kind === 'timeout') return c.json({ pending: true });
+    if (result.kind === 'done') return c.json({ done: flow.done, error: flow.error });
+    const { state } = result;
     return state.kind === 'event'
       ? c.json({ id: state.id, type: 'event', event: state.event })
       : c.json({ id: state.id, type: 'prompt', prompt: publicPrompt(state.prompt) });
