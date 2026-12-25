@@ -1,14 +1,17 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BookmarkPlus,
   BookOpen,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   CornerDownRight,
   Download,
   ExternalLink,
   File as FileIcon,
   FileText,
+  Globe,
   Music,
   Pin,
   Play,
@@ -32,13 +35,93 @@ import { BotAvatar } from './BotAvatar';
 import { ExecutionTrace } from './ExecutionTrace';
 import { LiveActivityIndicator } from './LiveActivityIndicator';
 import { ImageLightbox } from './ImageLightbox';
-import { MarkdownRenderer, resolveRichEmbedUrl } from './MarkdownRenderer';
+import { formatUrlChipLabel, MarkdownRenderer, resolveRichEmbedUrl } from './MarkdownRenderer';
 
 function formatAttachmentBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
   if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
   return `${(kb / 1024).toFixed(1)} MB`;
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback on insecure origins or restricted contexts.
+    }
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+const PLAIN_URL_REGEX = /https?:\/\/[^\s<>()]+/g;
+
+function renderTextWithUrlChips(text: string, onPrimaryBubble: boolean): ReactNode {
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let matchIndex = 0;
+
+  for (const match of text.matchAll(PLAIN_URL_REGEX)) {
+    const raw = match[0];
+    const start = match.index ?? 0;
+    if (start > lastIndex) {
+      nodes.push(text.slice(lastIndex, start));
+    }
+
+    const trailingMatch = raw.match(/[.,!?;:'"\]}]+$/);
+    const trailing = trailingMatch ? trailingMatch[0] : '';
+    const cleanedUrl = trailing ? raw.slice(0, -trailing.length) : raw;
+
+    if (cleanedUrl && /^https?:\/\/.+/i.test(cleanedUrl)) {
+      nodes.push(
+        <a
+          key={`url-${matchIndex++}-${start}`}
+          href={cleanedUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={cleanedUrl}
+          className={`mx-0.5 inline-flex max-w-[min(100%,300px)] items-center gap-1.5 overflow-hidden whitespace-nowrap break-normal [overflow-wrap:normal] rounded-full border px-2.5 py-0.5 align-middle text-[13px] font-medium leading-[1.35] no-underline transition-colors ${
+            onPrimaryBubble
+              ? 'border-white/25 bg-white/15 text-white hover:bg-white/25'
+              : 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--accent-primary)] hover:border-[var(--accent-primary-border)] hover:bg-[var(--accent-primary-soft)]'
+          }`}
+        >
+          <Globe className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.7} />
+          <span className="min-w-0 flex-1 truncate">{formatUrlChipLabel(cleanedUrl)}</span>
+          <ExternalLink className="h-3 w-3 shrink-0 opacity-70" strokeWidth={1.7} />
+        </a>
+      );
+      if (trailing) {
+        nodes.push(trailing);
+      }
+    } else {
+      nodes.push(raw);
+    }
+
+    lastIndex = start + raw.length;
+  }
+
+  if (lastIndex === 0) return text;
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
 }
 
 function extractFirstEmbedUrl(text: string): { url: string; spec: NonNullable<ReturnType<typeof resolveRichEmbedUrl>> } | null {
@@ -531,12 +614,37 @@ export const MessageBlock = memo(function MessageBlock({
 }: MessageBlockProps) {
   const [lightboxAtt, setLightboxAtt] = useState<MessageAttachment | null>(null);
   const [delegationExpanded, setDelegationExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const isUser = message.senderType === 'user';
   const isLive = message.status === 'queued' || message.status === 'streaming';
   const [liveElapsedSec, setLiveElapsedSec] = useState<number>(() =>
     Math.max(0, Math.floor((Date.now() - Date.parse(message.createdAt)) / 1000))
   );
   const attachments = message.attachments ?? [];
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyMessage = useCallback(async () => {
+    const text = message.contentMd;
+    if (!text.trim()) return;
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
+    setCopied(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 1800);
+  }, [message.contentMd]);
 
   useEffect(() => {
     if (!isLive) return;
@@ -657,7 +765,7 @@ export const MessageBlock = memo(function MessageBlock({
                   ? <MarkdownRenderer content={message.contentMd}
                       botId={delegationSourceBotId}
                       onOpenFile={onOpenFile ? handleOpenDelegationFile : undefined} />
-                  : <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.contentMd}</div>}
+                  : <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{renderTextWithUrlChips(message.contentMd, !isIncomingReceipt)}</div>}
               </div>
             )}
 
@@ -691,9 +799,33 @@ export const MessageBlock = memo(function MessageBlock({
         )}
 
         {showReceiptBody && (
-        <span className="mt-1 pr-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
-          {formatClock(message.createdAt)}
-        </span>
+        <div
+          className={`mt-1 flex flex-wrap items-center gap-2 font-mono-tabular text-[10.5px] text-[var(--text-muted)] opacity-80 transition-opacity group-hover:opacity-100 ${
+            isIncomingReceipt ? 'pl-1' : 'pr-1'
+          }`}
+        >
+          {message.contentMd.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyMessage}
+              title={copied ? 'Copied to clipboard' : 'Copy message'}
+              aria-label={copied ? 'Copied' : 'Copy message'}
+              className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors hover:bg-[var(--bg-hover)] ${
+                copied
+                  ? 'text-[var(--accent-success)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {copied ? (
+                <Check className="h-3 w-3" strokeWidth={2} />
+              ) : (
+                <Copy className="h-3 w-3" strokeWidth={1.7} />
+              )}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          )}
+          <span>{formatClock(message.createdAt)}</span>
+        </div>
         )}
 
         {lightboxAtt && (
@@ -856,9 +988,29 @@ export const MessageBlock = memo(function MessageBlock({
         )}
       </div>
 
-      {/* Footer metadata + Reply action */}
+      {/* Footer metadata + Copy / Reply actions */}
       {!isLive && (
-        <div className="mt-1 flex items-center gap-2 pl-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)] opacity-80 transition-opacity group-hover:opacity-100">
+        <div className="mt-1 flex flex-wrap items-center gap-2 pl-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)] opacity-80 transition-opacity group-hover:opacity-100">
+          {message.contentMd.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyMessage}
+              title={copied ? 'Copied to clipboard' : 'Copy reply'}
+              aria-label={copied ? 'Copied' : 'Copy reply'}
+              className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors hover:bg-[var(--bg-hover)] ${
+                copied
+                  ? 'text-[var(--accent-success)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {copied ? (
+                <Check className="h-3 w-3" strokeWidth={2} />
+              ) : (
+                <Copy className="h-3 w-3" strokeWidth={1.7} />
+              )}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          )}
           {onReply && message.contentMd.trim() && (
             <button
               type="button"

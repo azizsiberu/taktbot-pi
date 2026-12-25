@@ -10,6 +10,7 @@ import {
   Eye,
   FileText,
   Film,
+  Globe,
   Music,
   PlaySquare,
 } from 'lucide-react';
@@ -22,6 +23,32 @@ const FILE_EXT_REGEX =
 
 const VIDEO_EXT_REGEX = /\.(mp4|webm|mov|m4v|ogv)(\?.*)?$/i;
 const AUDIO_EXT_REGEX = /\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i;
+
+export function formatUrlChipLabel(href: string, rawLabel?: string): string {
+  const trimmedLabel = (rawLabel ?? '').trim();
+  const normalizedHref = href.trim().replace(/\/+$/, '');
+  const normalizedLabel = trimmedLabel.replace(/\/+$/, '');
+  const labelIsRawUrl =
+    !trimmedLabel ||
+    normalizedLabel === normalizedHref ||
+    /^https?:\/\//i.test(trimmedLabel) ||
+    /^www\./i.test(trimmedLabel);
+
+  if (!labelIsRawUrl) {
+    return trimmedLabel;
+  }
+
+  try {
+    const parsed = new URL(href);
+    const host = parsed.hostname.replace(/^www\./i, '');
+    const port = parsed.port ? `:${parsed.port}` : '';
+    const path = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, '');
+    const suffix = `${path}${parsed.search}${parsed.hash}`;
+    return `${host}${port}${suffix}` || href;
+  } catch {
+    return trimmedLabel || href;
+  }
+}
 
 interface RichEmbedSpec {
   provider: string;
@@ -542,15 +569,43 @@ const MarkdownLink: Components['a'] = ({ href, children }) => {
     return <EmbedCard spec={embedSpec} href={href} label={label} />;
   }
 
+  if (href && /^https?:\/\//i.test(href)) {
+    const trimmedLabel = label.trim();
+    const normalizedHref = href.trim().replace(/\/+$/, '');
+    const normalizedLabel = trimmedLabel.replace(/\/+$/, '');
+    const useCompactUrlLabel =
+      !trimmedLabel ||
+      normalizedLabel === normalizedHref ||
+      /^https?:\/\//i.test(trimmedLabel) ||
+      /^www\./i.test(trimmedLabel);
+
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={href}
+        className="takt-url-chip mx-0.5 inline-flex max-w-[min(100%,300px)] items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-0.5 align-middle text-[13px] font-medium leading-[1.35] text-[var(--accent-primary)] no-underline transition-colors hover:border-[var(--accent-primary-border)] hover:bg-[var(--accent-primary-soft)]"
+      >
+        <Globe className="h-3.5 w-3.5 shrink-0 opacity-75" strokeWidth={1.7} />
+        <span className="min-w-0 flex-1 truncate">
+          {useCompactUrlLabel ? formatUrlChipLabel(href, label) : children}
+        </span>
+        <ExternalLink className="h-3 w-3 shrink-0 opacity-65" strokeWidth={1.7} />
+      </a>
+    );
+  }
+
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="break-words [overflow-wrap:anywhere] text-[#7CC8FF] underline decoration-[rgba(124,200,255,0.4)] underline-offset-2 hover:text-[#A6DAFF]"
+      title={href}
+      className="takt-url-chip mx-0.5 inline-flex max-w-[min(100%,300px)] items-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-0.5 align-middle text-[13px] font-medium leading-[1.35] text-[var(--accent-primary)] no-underline transition-colors hover:border-[var(--accent-primary-border)] hover:bg-[var(--accent-primary-soft)]"
     >
-      <span>{children}</span>
-      <ExternalLink className="ml-0.5 inline h-3 w-3 shrink-0 align-middle opacity-70" strokeWidth={1.6} />
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <ExternalLink className="h-3 w-3 shrink-0 opacity-65" strokeWidth={1.6} />
     </a>
   );
 };

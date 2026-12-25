@@ -196,6 +196,12 @@ body,
   word-break: break-word;
 }
 
+.takt-prose a.takt-url-chip {
+  text-decoration: none;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .takt-prose blockquote {
   margin: 12px 0;
   padding: 2px 0 2px 14px;
