@@ -61,8 +61,10 @@ export const MessageStream = memo(function MessageStream({
   onSkipSecretRequest,
 }: MessageStreamProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
   const pinningRef = useRef(false);
+  const pinTimerRef = useRef<number | null>(null);
   const prevFirstMsgIdRef = useRef<string | null>(null);
   const prevLastMsgIdRef = useRef<string | null>(null);
   const prevScrollHeightRef = useRef(0);
@@ -97,11 +99,25 @@ export const MessageStream = memo(function MessageStream({
     pinningRef.current = true;
     stickToBottomRef.current = true;
     setShowJump(false);
-    el.scrollTo({ top: el.scrollHeight, behavior });
-    window.setTimeout(() => {
-      pinningRef.current = false;
-      stickToBottomRef.current = true;
-    }, behavior === 'smooth' ? 450 : 0);
+    if (pinTimerRef.current !== null) {
+      window.clearTimeout(pinTimerRef.current);
+      pinTimerRef.current = null;
+    }
+    if (behavior === 'auto') {
+      el.scrollTop = el.scrollHeight;
+      pinTimerRef.current = window.setTimeout(() => {
+        pinningRef.current = false;
+        stickToBottomRef.current = true;
+        pinTimerRef.current = null;
+      }, 60);
+    } else {
+      el.scrollTo({ top: el.scrollHeight, behavior });
+      pinTimerRef.current = window.setTimeout(() => {
+        pinningRef.current = false;
+        stickToBottomRef.current = true;
+        pinTimerRef.current = null;
+      }, 450);
+    }
   }, []);
 
   const triggerLoadMore = useCallback(() => {
@@ -141,6 +157,19 @@ export const MessageStream = memo(function MessageStream({
     return () => window.cancelAnimationFrame(frame);
   }, [room?.id, scrollToLatest]);
 
+  // Keep pinned to the very bottom as async images, syntax highlighters, and diagrams expand height.
+  useEffect(() => {
+    const contentEl = contentRef.current;
+    if (!contentEl || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (stickToBottomRef.current && !pendingPrependRef.current) {
+        scrollToLatest('auto');
+      }
+    });
+    observer.observe(contentEl);
+    return () => observer.disconnect();
+  }, [room?.id, scrollToLatest]);
+
   useLayoutEffect(() => {
     const el = scrollerRef.current;
     const firstId = roomMessages[0]?.id ?? null;
@@ -178,12 +207,15 @@ export const MessageStream = memo(function MessageStream({
     if (tailChanged) {
       setShowJump(true);
     }
-  }, [roomMessages, loadingMore, secretRequests.length, scrollToLatest]);
+  }, [roomMessages, loadingHistory, loadingMore, secretRequests.length, scrollToLatest]);
 
   useEffect(() => {
     return () => {
       if (highlightTimerRef.current !== null) {
         window.clearTimeout(highlightTimerRef.current);
+      }
+      if (pinTimerRef.current !== null) {
+        window.clearTimeout(pinTimerRef.current);
       }
     };
   }, []);
@@ -247,7 +279,7 @@ export const MessageStream = memo(function MessageStream({
       onScroll={handleScroll}
       className="flex-1 overflow-x-hidden overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6"
     >
-      <div className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-4">
+      <div ref={contentRef} className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-4">
         {loadingHistory && roomMessages.length === 0 ? (
           <div className="flex flex-col gap-4 py-6" aria-label="Loading conversation">
             <div className="h-12 w-2/3 animate-pulse rounded-[18px] bg-[var(--bg-elevated)]" />

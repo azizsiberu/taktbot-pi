@@ -1731,10 +1731,15 @@ export function App() {
 
   const handleDeleteConversation = async (roomId: string) => {
     await api.deleteRoom(roomId);
-    const remaining = rooms.filter((r) => r.id !== roomId);
+    const remaining = rooms.filter((r) => r.id !== roomId && r.parentRoomId !== roomId);
     setRooms(remaining);
-    if (activeRoomId === roomId) {
-      const fallback = threadRooms.find((r) => r.id !== roomId) ?? remaining[0] ?? null;
+    if (activeRoomId === roomId || !remaining.some((r) => r.id === activeRoomId)) {
+      const remainingThreads = threadRooms.filter((r) => r.id !== roomId && r.parentRoomId !== roomId);
+      const fallback =
+        remainingThreads[0] ??
+        remaining.find((r) => r.id === 'room_hq') ??
+        remaining[0] ??
+        null;
       setActiveRoomId(fallback?.id ?? null);
     }
   };

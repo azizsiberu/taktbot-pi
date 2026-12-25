@@ -429,19 +429,35 @@ export function createRoomsRoutes(deps: {
     if (!existing) {
       return c.json({ error: 'Room not found' }, 404);
     }
-    cleanupRoomAttachmentsFromDisk(id);
-    const metaKey = `${MAIN_THREAD_META_PREFIX}${getRoomFamilyKey(existing)}`;
+    if (existing.id === 'room_hq') {
+      return c.json({ error: 'Core room #hq cannot be deleted.' }, 400);
+    }
+
+    const childThreads = deps.db.select().from(rooms).where(eq(rooms.parentRoomId, id)).all();
+    const toDelete = [...childThreads, existing];
+    const deletedRoomIds: string[] = [];
+    const now = new Date().toISOString();
+
+    const familyKey = getRoomFamilyKey(existing);
+    const metaKey = `${MAIN_THREAD_META_PREFIX}${familyKey}`;
     const metaRow = deps.db.select().from(appMeta).where(eq(appMeta.key, metaKey)).get();
-    if (metaRow?.value === id) {
+    const deletingRoot = !existing.parentRoomId;
+    if (deletingRoot || (metaRow && toDelete.some((r) => r.id === metaRow.value))) {
       deps.db.delete(appMeta).where(eq(appMeta.key, metaKey)).run();
     }
-    deps.db.delete(rooms).where(eq(rooms.id, id)).run();
-    deps.streamHub.publishRoom(id, {
-      type: 'room.deleted',
-      roomId: id,
-      timestamp: new Date().toISOString(),
-    });
-    return c.json({ deleted: true, id });
+
+    for (const target of toDelete) {
+      cleanupRoomAttachmentsFromDisk(target.id);
+      deps.db.delete(rooms).where(eq(rooms.id, target.id)).run();
+      deletedRoomIds.push(target.id);
+      deps.streamHub.publishRoom(target.id, {
+        type: 'room.deleted',
+        roomId: target.id,
+        timestamp: now,
+      });
+    }
+
+    return c.json({ deleted: true, id, deletedRoomIds });
   });
 
   app.post('/:id/set-main', (c) => {

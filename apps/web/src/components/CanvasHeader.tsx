@@ -73,6 +73,7 @@ export function CanvasHeader({
   const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [confirmDeleteThread, setConfirmDeleteThread] = useState<Room | null>(null);
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
@@ -82,6 +83,7 @@ export function CanvasHeader({
     setEditingId(null);
     setConfirmClearId(null);
     setConfirmDeleteThread(null);
+    setConfirmDeleteGroup(false);
   }, [room?.id]);
 
   const defaultBot = room?.defaultBotId ? botsById.get(room.defaultBotId) ?? selectedBot : selectedBot;
@@ -628,6 +630,17 @@ export function CanvasHeader({
                   }}
                 />
               )}
+              {isGroup && room.parentRoomId !== 'room_hq' && (
+                <MenuItem
+                  icon={<Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} />}
+                  label="Delete group"
+                  danger
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmDeleteGroup(true);
+                  }}
+                />
+              )}
             </>
           ) : (
             <div className="px-2.5 py-2 text-[12px] text-[var(--text-muted)]">
@@ -680,6 +693,58 @@ export function CanvasHeader({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete group dialog */}
+      {confirmDeleteGroup && room && isGroup && room.parentRoomId !== 'room_hq' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete group"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4"
+          onClick={() => !deleting && setConfirmDeleteGroup(false)}
+        >
+          <div
+            className="w-full max-w-[380px] rounded-[18px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-5"
+            style={{ boxShadow: 'var(--shadow-modal)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-display text-[16px] font-bold text-[var(--text-primary)]">
+              Delete group
+            </h2>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+              Delete <strong className="font-semibold text-[var(--text-primary)]">{displayTitle}</strong> and all{' '}
+              {threadRooms.length} {threadRooms.length === 1 ? 'thread' : 'threads'} inside it? Bots, skills, and Knowledge Base memories are preserved.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDeleteGroup(false)}
+                className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    const groupRootId = room.parentRoomId ?? room.id;
+                    await onDeleteConversation(groupRootId);
+                    setConfirmDeleteGroup(false);
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="rounded-full bg-[var(--accent-danger)] px-4 py-2 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {deleting ? 'Deleting…' : 'Delete group'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
