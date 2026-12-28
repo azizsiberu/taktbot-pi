@@ -2082,6 +2082,8 @@ export function App() {
           onSkipSecretRequest={handleSkipSecretRequest}
           onUpdateMcpAuthRequest={upsertMcpAuthRequest}
           onSkipMcpAuthRequest={handleSkipMcpAuthRequest}
+          onOpenUsage={() => setUsageModalOpen(true)}
+          onOpenProviders={() => setConnectionModalOpen(true)}
         />
 
         <ActiveJobsBar

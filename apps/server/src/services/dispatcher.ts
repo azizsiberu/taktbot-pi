@@ -685,6 +685,28 @@ export class MessageDispatcher {
   }
 
   /**
+   * Reuse an existing queued (not-yet-started) run on the same (roomId, botId)
+   * session when background job reports or specialist task reports arrive back-to-back,
+   * preventing dozens of stacked empty queued bubbles in chat.
+   */
+  private coalesceIntoQueuedRun(sessionKey: string, extraPrompt: string): LiveRun | null {
+    const clean = extraPrompt.trim();
+    if (!clean) return null;
+    for (const candidate of this.liveRuns.values()) {
+      if (
+        candidate.sessionKey === sessionKey &&
+        !candidate.started &&
+        !this.userCanceledRunIds.has(candidate.runId) &&
+        !this.canceledQueuedRuns.has(candidate.runId)
+      ) {
+        candidate.prompt = `${candidate.prompt}\n\n${clean}`;
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Deliver a user follow-up into the run that is already queued or executing.
    * Bumps the live bot bubble's timestamp past the follow-up message so the
    * conversation stays in natural chronological order without a template note.
@@ -1072,6 +1094,16 @@ export class MessageDispatcher {
           this.streamHub.publish(runId, { ...publishedTerminal, contentMd, timestamp: finishedAt });
         } else if (publishedTerminal) {
           this.streamHub.publish(runId, { ...publishedTerminal, timestamp: finishedAt });
+        } else if (result.status === 'error') {
+          this.streamHub.publish(runId, {
+            type: 'run.error',
+            runId,
+            roomId: opts.room.id,
+            botId: opts.bot.id,
+            messageId: botMsgId,
+            error: result.errorMessage || 'The model run failed without returning details.',
+            timestamp: finishedAt,
+          });
         }
 
         // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room.
@@ -1578,6 +1610,15 @@ export class MessageDispatcher {
       .filter(Boolean)
       .join('\n');
 
+    const sessionKey = `${room.id}:${bot.id}`;
+    const coalesced = this.coalesceIntoQueuedRun(sessionKey, promptText);
+    if (coalesced) {
+      if (this.jobManager) {
+        this.jobManager.markReportMessage(job.id, coalesced.messageId);
+      }
+      return;
+    }
+
     const run = this.scheduleBotRun({
       room,
       bot,
@@ -1621,10 +1662,22 @@ export class MessageDispatcher {
     });
     this.updateTaskMarkers(task.id, status);
     // Only the source bot runs in its chat. The specialist never enters that session.
-    if (source.isActive) this.scheduleBotRun({ room: mapRoomRow(sourceRoom), bot: source,
-      promptText: `[Task ${task.id}: ${status}. Report from ${target.name}. Brief: ${task.prompt}\nSummarize this report for the user. Do not repeat the completed task or delegate it again. Deliverable paths belong to ${target.handle}'s workspace, not yours.]\n${content}`,
-      recentMessages: [], botLookup: new Map([[source.id, source], [target.id, target]]),
-      relayHop: result.relayHop, suppressAutoRelay: true, createdAtIso: new Date(Date.now() + 1).toISOString() });
+    if (source.isActive) {
+      const reportPrompt = `[Task ${task.id}: ${status}. Report from ${target.name}. Brief: ${task.prompt}\nSummarize this report for the user. Do not repeat the completed task or delegate it again. Deliverable paths belong to ${target.handle}'s workspace, not yours.]\n${content}`;
+      const sourceSessionKey = `${sourceRoom.id}:${source.id}`;
+      if (!this.coalesceIntoQueuedRun(sourceSessionKey, reportPrompt)) {
+        this.scheduleBotRun({
+          room: mapRoomRow(sourceRoom),
+          bot: source,
+          promptText: reportPrompt,
+          recentMessages: [],
+          botLookup: new Map([[source.id, source], [target.id, target]]),
+          relayHop: result.relayHop,
+          suppressAutoRelay: true,
+          createdAtIso: new Date(Date.now() + 1).toISOString(),
+        });
+      }
+    }
   }
 
   private updateTaskMarkers(taskId: string, status: NonNullable<MessageDelegation['taskStatus']>): void {

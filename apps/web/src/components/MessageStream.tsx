@@ -41,6 +41,8 @@ interface MessageStreamProps {
   onSkipSecretRequest?: (requestId: string) => Promise<void>;
   onUpdateMcpAuthRequest?: (next: McpAuthRequest) => void;
   onSkipMcpAuthRequest?: (requestId: string) => Promise<void>;
+  onOpenUsage?: () => void;
+  onOpenProviders?: () => void;
 }
 
 export const MessageStream = memo(function MessageStream({
@@ -66,6 +68,8 @@ export const MessageStream = memo(function MessageStream({
   onSkipSecretRequest,
   onUpdateMcpAuthRequest,
   onSkipMcpAuthRequest,
+  onOpenUsage,
+  onOpenProviders,
 }: MessageStreamProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -389,6 +393,8 @@ export const MessageStream = memo(function MessageStream({
                     onSaveToMemory={onSaveMessageToMemory}
                     onOpenMemoryEntry={onOpenMemoryEntry}
                     onJumpToMessage={handleJumpToMessage}
+                    onOpenUsage={onOpenUsage}
+                    onOpenProviders={onOpenProviders}
                   />
                 </div>
               );

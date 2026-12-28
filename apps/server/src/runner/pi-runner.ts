@@ -296,6 +296,108 @@ export function redactPiSecrets(input: string): string {
     .replace(/([?&](?:api_key|key|token|access_token)=)[^&\s]+/gi, '$1[REDACTED]');
 }
 
+const QUOTA_OR_BILLING_ERROR_PATTERN =
+  /insufficient_quota|quota\s*exceeded|quota_exceeded|exceeded your current quota|usage[\s_-]*limit|monthly usage limit|allowance reached|GoUsageLimitError|FreeUsageLimitError|out of budget|available balance|insufficient[\s_-]*balance|credit balance|insufficient[\s_-]*credits?|credits? exhausted|no credits|out of credits|payment required|(?<![a-z0-9])402(?![a-z0-9])|billing|subscription_sharing_usage_limit_exceeded|usage cap|quota limit|plan limit|hit your [^\n.!?]{0,30}limit|reached (?:your |today's |monthly )[^\n.!?]{0,30}(?:limit|allowance|quota)/i;
+
+const RATE_LIMIT_ERROR_PATTERN =
+  /(?<![a-z0-9])429(?![a-z0-9])|rate[\s._-]*limit|too many requests|resource[\s._-]*exhausted|throttl(?:ed|ing)|requests per minute|tokens per minute|retry[\s-]*after|rate increased too quickly/i;
+
+const AUTH_ERROR_PATTERN =
+  /(?<![a-z0-9])(?:401|403)(?![a-z0-9])|unauthorized|invalid[\s_-]*api[\s_-]*key|api key not valid|authentication[\s_-]*(?:error|failed)|token expired|expired token|invalid_grant|refresh_token|not authenticated|permission[\s_-]*denied|invalid credentials|account deactivated/i;
+
+const CONTEXT_LIMIT_ERROR_PATTERN =
+  /context_length_exceeded|maximum context length|context window|prompt is too long|input is too long|too many tokens|exceeds the model'?s maximum|token count exceeds|request too large/i;
+
+const OVERLOADED_ERROR_PATTERN =
+  /(?<![a-z0-9])(?:502|503|504|529)(?![a-z0-9])|overloaded|at capacity|high demand|temporarily unavailable|service unavailable/i;
+
+const FORMATTED_PI_ERROR_PREFIX =
+  /^(?:Token\/quota limit reached|Rate limit or token quota reached|Authentication failed or token expired|Context window limit exceeded|Provider .+ is temporarily overloaded|Output token limit reached|No response received from|Provider error \()/;
+
+function extractProviderErrorDetail(rawError: string): string {
+  const safe = redactPiSecrets(rawError).replace(/\s+/g, ' ').trim();
+  if (!safe) return '';
+
+  // Many providers return "<status> {\"error\":{\"message\":\"...\"}}" or raw JSON payloads.
+  const jsonStart = safe.indexOf('{');
+  if (jsonStart >= 0) {
+    const prefix = safe.slice(0, jsonStart).trim();
+    const candidate = safe.slice(jsonStart);
+    try {
+      const parsed = JSON.parse(candidate) as Record<string, unknown>;
+      const nestedError =
+        parsed.error && typeof parsed.error === 'object'
+          ? (parsed.error as Record<string, unknown>)
+          : null;
+      const extracted =
+        (typeof nestedError?.message === 'string' && nestedError.message.trim()) ||
+        (typeof parsed.message === 'string' && parsed.message.trim()) ||
+        (typeof parsed.detail === 'string' && parsed.detail.trim()) ||
+        (typeof parsed.error === 'string' && parsed.error.trim()) ||
+        '';
+      if (extracted) {
+        const cleanExtracted = redactPiSecrets(extracted).replace(/\s+/g, ' ').trim();
+        const combined = prefix ? `${prefix} ${cleanExtracted}` : cleanExtracted;
+        return combined.length > 420 ? `${combined.slice(0, 417)}...` : combined;
+      }
+    } catch {
+      // Fall through to trimmed raw string if JSON is incomplete or mixed with prose.
+    }
+  }
+
+  return safe.length > 420 ? `${safe.slice(0, 417)}...` : safe;
+}
+
+/**
+ * Formats raw provider errors into clear, actionable messages for chat while
+ * redacting any sensitive tokens or credentials.
+ */
+export function formatPiProviderError(rawError: string, selection: PiModelSelection): string {
+  const modelLabel = buildPiModelId(selection);
+  const safeRaw = redactPiSecrets(rawError).trim();
+  if (!safeRaw) {
+    return `Provider error (${modelLabel}): The model stopped unexpectedly without returning an error detail.`;
+  }
+  if (FORMATTED_PI_ERROR_PREFIX.test(safeRaw)) {
+    return safeRaw;
+  }
+
+  const detail = extractProviderErrorDetail(safeRaw);
+  const combinedForMatch = `${safeRaw} ${detail}`;
+
+  if (QUOTA_OR_BILLING_ERROR_PATTERN.test(combinedForMatch)) {
+    return `Token/quota limit reached for ${modelLabel}. Check Usage & Quotas or switch this bot to another connected provider/model.\nDetails: ${detail}`;
+  }
+  if (RATE_LIMIT_ERROR_PATTERN.test(combinedForMatch)) {
+    return `Rate limit or token quota reached for ${modelLabel}. Wait for the limit window to reset, check Usage & Quotas, or switch to another connected provider/model.\nDetails: ${detail}`;
+  }
+  if (AUTH_ERROR_PATTERN.test(combinedForMatch)) {
+    return `Authentication failed or token expired for ${modelLabel}. Reconnect this provider in Provider Connections.\nDetails: ${detail}`;
+  }
+  if (CONTEXT_LIMIT_ERROR_PATTERN.test(combinedForMatch)) {
+    return `Context window limit exceeded for ${modelLabel}. Start a new thread or clear chat history to continue.\nDetails: ${detail}`;
+  }
+  if (OVERLOADED_ERROR_PATTERN.test(combinedForMatch)) {
+    return `Provider ${modelLabel} is temporarily overloaded or unavailable. Retry in a moment or switch to another model.\nDetails: ${detail}`;
+  }
+  return `Provider error (${modelLabel}): ${detail}`;
+}
+
+export function parsePiTimeoutMs(value: string | undefined): number | null {
+  const raw = (value ?? '').trim().toLowerCase();
+  if (!raw || raw === '0' || raw === '0s' || raw === '0ms') return null;
+  const match = /^(\d+(?:\.\d+)?)(ms|s|m|h)?$/.exec(raw);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const unit = match[2] ?? 's';
+  if (unit === 'ms') return Math.round(amount);
+  if (unit === 's') return Math.round(amount * 1000);
+  if (unit === 'm') return Math.round(amount * 60_000);
+  if (unit === 'h') return Math.round(amount * 3_600_000);
+  return null;
+}
+
 export function mapPiUsage(message: unknown): TokenUsage | null {
   if (!message || typeof message !== 'object') return null;
   const usage = (message as { usage?: Record<string, unknown> }).usage;
@@ -698,7 +800,18 @@ export class PiRunner implements AgentRunner {
       if (!runtime.getProviderAuthStatus(selection.providerId).configured) {
         return this.failure(params, `Connect ${selection.providerId} in Takt before using this bot model.`);
       }
-      const auth = await runtime.getAuth(selection.providerId);
+      let auth: Awaited<ReturnType<ModelRuntime['getAuth']>>;
+      try {
+        auth = await runtime.getAuth(selection.providerId);
+      } catch (error) {
+        return this.failure(
+          params,
+          formatPiProviderError(
+            error instanceof Error ? error.message : String(error),
+            selection
+          )
+        );
+      }
       if (!auth) {
         return this.failure(params, `Connect ${selection.providerId} in Takt before using this bot model.`);
       }
@@ -815,8 +928,27 @@ export class PiRunner implements AgentRunner {
       const segments: MessageSegment[] = [];
       let usage: TokenUsage | null = null;
       let eventIndex = 0;
+      let providerError: string | null = null;
+      let lastStopReason: string | null = null;
+      let timedOut = false;
 
       const emit = (event: TaktSseEvent) => params.onEvent(event);
+      emit({
+        type: 'run.init',
+        runId: params.runId,
+        roomId: params.roomId,
+        botId: params.bot.id,
+        messageId: params.messageId,
+        conversationId: session.sessionId,
+        pid: null,
+        timestamp: new Date().toISOString(),
+      });
+      const appendThoughtLine = (line: string) => {
+        const delta = thoughts ? `\n${line}` : line;
+        thoughts = `${thoughts ?? ''}${delta}`;
+        emit({ type: 'thought.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, delta, timestamp: new Date().toISOString() });
+      };
+
       unsubscribe = session.subscribe((event) => {
         const raw = event as unknown as Record<string, unknown>;
         if (raw.type === 'message_update') {
@@ -833,6 +965,22 @@ export class PiRunner implements AgentRunner {
               segments.push({ id: `text_${eventIndex}`, kind: 'text', stepIndex: eventIndex, contentMd: delta });
             }
             emit({ type: 'message.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, stepIndex: eventIndex, delta, timestamp: new Date().toISOString() });
+          }
+          if (assistantEvent.type === 'thinking_delta') {
+            const thoughtDelta = eventText(assistantEvent);
+            thoughts = `${thoughts ?? ''}${thoughtDelta}`;
+            if (thoughtDelta) emit({ type: 'thought.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, delta: thoughtDelta, timestamp: new Date().toISOString() });
+          }
+          if (assistantEvent.type === 'error' && assistantEvent.reason !== 'aborted') {
+            const nested = assistantEvent.error && typeof assistantEvent.error === 'object'
+              ? assistantEvent.error as Record<string, unknown>
+              : null;
+            const extracted =
+              (typeof nested?.errorMessage === 'string' && nested.errorMessage.trim()) ||
+              (typeof assistantEvent.errorMessage === 'string' && assistantEvent.errorMessage.trim()) ||
+              (typeof assistantEvent.error === 'string' && assistantEvent.error.trim()) ||
+              '';
+            providerError = extracted || providerError || 'The model provider returned an error.';
           }
         }
         const tool = mapPiToolEvent(raw);
@@ -863,21 +1011,57 @@ export class PiRunner implements AgentRunner {
           }
           emit({ type: tool.state === 'running' ? 'tool.start' : 'tool.end', runId: params.runId, roomId: params.roomId, messageId: params.messageId, trace, timestamp: new Date().toISOString() });
         }
-        if (raw.type === 'message_update') {
-          const assistantEvent = raw.assistantMessageEvent && typeof raw.assistantMessageEvent === 'object'
-            ? raw.assistantMessageEvent as Record<string, unknown>
-            : raw;
-          if (assistantEvent.type === 'thinking_delta') {
-            const delta = eventText(assistantEvent);
-            thoughts = `${thoughts ?? ''}${delta}`;
-            if (delta) emit({ type: 'thought.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, delta, timestamp: new Date().toISOString() });
-          }
-        }
         if (raw.type === 'message_end') {
           usage = mapPiUsage(raw.message) ?? usage;
+          const msg = raw.message && typeof raw.message === 'object'
+            ? raw.message as { role?: unknown; stopReason?: unknown; errorMessage?: unknown }
+            : null;
+          if (msg?.role === 'assistant') {
+            if (typeof msg.stopReason === 'string') lastStopReason = msg.stopReason;
+            if (msg.stopReason === 'error') {
+              providerError =
+                (typeof msg.errorMessage === 'string' && msg.errorMessage.trim()) ||
+                providerError ||
+                'The model provider stopped with an error.';
+            } else if (msg.stopReason !== 'aborted') {
+              providerError = null;
+            }
+          }
+        }
+        if (raw.type === 'auto_retry_start') {
+          const rawErr = typeof raw.errorMessage === 'string' ? raw.errorMessage.trim() : '';
+          if (rawErr) providerError = rawErr;
+          const attempt = typeof raw.attempt === 'number' ? raw.attempt : 1;
+          const maxAttempts = typeof raw.maxAttempts === 'number' ? raw.maxAttempts : 3;
+          const delaySec = typeof raw.delayMs === 'number' && Number.isFinite(raw.delayMs)
+            ? Math.max(1, Math.round(raw.delayMs / 1000))
+            : null;
+          const detail = rawErr ? extractProviderErrorDetail(rawErr) : '';
+          appendThoughtLine(
+            `Provider rate limit or temporary error — retrying (attempt ${attempt}/${maxAttempts}${delaySec ? ` in ${delaySec}s` : ''})${detail ? `: ${detail}` : ''}`
+          );
+        }
+        if (raw.type === 'auto_retry_end') {
+          if (raw.success === true) {
+            providerError = null;
+          } else if (raw.success === false) {
+            const finalErr = typeof raw.finalError === 'string' ? raw.finalError.trim() : '';
+            if (finalErr && finalErr !== 'Retry cancelled') {
+              providerError = finalErr;
+            }
+          }
+        }
+        if (raw.type === 'compaction_end') {
+          if (raw.aborted !== true && raw.willRetry !== true && typeof raw.errorMessage === 'string' && raw.errorMessage.trim()) {
+            providerError = providerError ?? raw.errorMessage.trim();
+          }
         }
       });
 
+      const timeoutMs = parsePiTimeoutMs(params.printTimeout);
+      let timeoutTimer: NodeJS.Timeout | null = null;
+      let abortGraceTimer: NodeJS.Timeout | null = null;
+      let abortListener: (() => void) | undefined;
       try {
         if (controller.signal.aborted || active.canceled) {
           return this.canceledResult(params, startedAt, session.sessionId);
@@ -886,29 +1070,128 @@ export class PiRunner implements AgentRunner {
         const prompt = preparedAttachments.promptContext
           ? `${params.prompt}\n\n[Pi attachment context]\n${preparedAttachments.promptContext}`
           : params.prompt;
-        await session.prompt(prompt, {
+        const initialMessageCount = session.messages.length;
+        const promptPromise = session.prompt(prompt, {
           source: 'rpc',
           ...(preparedAttachments.images.length ? { images: preparedAttachments.images } : {}),
         });
-        if (!contentMd) {
-          const assistant = [...session.messages].reverse().find((message) => (message as { role?: string }).role === 'assistant') as { content?: unknown; usage?: unknown } | undefined;
-          if (assistant) contentMd = assistantText(assistant.content);
-          usage = mapPiUsage(assistant) ?? usage;
+        // Prevent unhandled rejection if the abort-grace race wins before promptPromise settles.
+        promptPromise.catch(() => {});
+
+        const abortGracePromise = new Promise<void>((resolve) => {
+          const startGrace = () => {
+            if (abortGraceTimer) return;
+            abortGraceTimer = setTimeout(() => resolve(), 4_000);
+            abortGraceTimer.unref?.();
+          };
+          if (controller.signal.aborted) {
+            startGrace();
+          } else {
+            abortListener = startGrace;
+            controller.signal.addEventListener('abort', startGrace, { once: true });
+          }
+        });
+
+        if (timeoutMs !== null) {
+          timeoutTimer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+            if (abortSession) void abortSession().catch(() => {});
+          }, timeoutMs);
+          timeoutTimer.unref?.();
         }
+
+        await Promise.race([promptPromise, abortGracePromise]);
+        const turnMessages = session.messages.length >= initialMessageCount
+          ? session.messages.slice(initialMessageCount)
+          : session.messages;
+        const turnAssistant = [...turnMessages]
+          .reverse()
+          .find((message) => (message as { role?: string }).role === 'assistant') as
+          | { content?: unknown; usage?: unknown; stopReason?: unknown; errorMessage?: unknown }
+          | undefined;
+        if (!contentMd && turnAssistant) {
+          contentMd = assistantText(turnAssistant.content);
+        }
+        usage = mapPiUsage(turnAssistant) ?? usage;
+
+        if (turnAssistant?.stopReason === 'error') {
+          providerError =
+            (typeof turnAssistant.errorMessage === 'string' && turnAssistant.errorMessage.trim()) ||
+            providerError ||
+            'The model provider stopped with an error.';
+        } else if (
+          turnAssistant &&
+          typeof turnAssistant.stopReason === 'string' &&
+          turnAssistant.stopReason !== 'error' &&
+          turnAssistant.stopReason !== 'aborted' &&
+          (contentMd.trim().length > 0 || traces.length > 0)
+        ) {
+          providerError = null;
+        }
+
         const elapsedSeconds = (Date.now() - startedAt) / 1000;
-        const status = active.canceled || controller.signal.aborted ? 'canceled' : 'done';
-        emit({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId: session.sessionId, contentMd, usage, durationSeconds: elapsedSeconds, status, timestamp: new Date().toISOString() });
-        return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status, errorMessage: null };
+        if (timedOut) {
+          const timeoutLabel = params.printTimeout?.trim() || `${Math.round((timeoutMs ?? 0) / 1000)}s`;
+          const errorMessage = `Run timed out after ${timeoutLabel} on ${buildPiModelId(selection)}. Check if the provider or a tool stalled, then retry or resume.`;
+          emit({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: errorMessage, timestamp: new Date().toISOString() });
+          return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status: 'error', errorMessage };
+        }
+        const canceled = active.canceled || controller.signal.aborted;
+        if (canceled) {
+          emit({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId: session.sessionId, contentMd, usage, durationSeconds: elapsedSeconds, status: 'canceled', timestamp: new Date().toISOString() });
+          return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status: 'canceled', errorMessage: null };
+        }
+
+        if (providerError) {
+          const errorMessage = formatPiProviderError(providerError, selection);
+          emit({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: errorMessage, timestamp: new Date().toISOString() });
+          return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status: 'error', errorMessage };
+        }
+
+        const stopReason = typeof turnAssistant?.stopReason === 'string' ? turnAssistant.stopReason : lastStopReason;
+        if (!contentMd.trim() && traces.length === 0) {
+          const modelLabel = buildPiModelId(selection);
+          const errorMessage = stopReason === 'length'
+            ? `Output token limit reached for ${modelLabel} before generating a visible reply. Try a shorter prompt or switch to another model.`
+            : `No response received from ${modelLabel}. Your provider token or quota may be exhausted, or the response stream ended unexpectedly. Check Usage & Quotas or switch to another connected provider/model.`;
+          emit({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: errorMessage, timestamp: new Date().toISOString() });
+          return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status: 'error', errorMessage };
+        }
+
+        if (stopReason === 'length' && contentMd.trim().length > 0) {
+          const truncationNote = `\n\n> *Response stopped early because \`${buildPiModelId(selection)}\` hit its output token limit. Send "continue" to finish.*`;
+          contentMd += truncationNote;
+          const lastSegment = segments[segments.length - 1];
+          if (lastSegment?.kind === 'text') {
+            lastSegment.contentMd += truncationNote;
+          } else {
+            segments.push({ id: `text_${eventIndex}`, kind: 'text', stepIndex: eventIndex, contentMd: truncationNote });
+          }
+          emit({ type: 'message.delta', runId: params.runId, roomId: params.roomId, messageId: params.messageId, stepIndex: eventIndex, delta: truncationNote, timestamp: new Date().toISOString() });
+        }
+
+        emit({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId: session.sessionId, contentMd, usage, durationSeconds: elapsedSeconds, status: 'done', timestamp: new Date().toISOString() });
+        return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status: 'done', errorMessage: null };
       } catch (error) {
         const elapsedSeconds = (Date.now() - startedAt) / 1000;
-        const status = active.canceled || controller.signal.aborted ? 'canceled' : 'error';
-        const errorMessage = redactPiSecrets(error instanceof Error ? error.message : String(error));
+        const status = !timedOut && (active.canceled || controller.signal.aborted) ? 'canceled' : 'error';
+        const rawError = error instanceof Error ? error.message : String(error);
+        const errorMessage = timedOut
+          ? `Run timed out after ${params.printTimeout?.trim() || `${Math.round((timeoutMs ?? 0) / 1000)}s`} on ${buildPiModelId(selection)}. Check if the provider or a tool stalled, then retry or resume.`
+          : status === 'canceled'
+            ? redactPiSecrets(rawError)
+            : formatPiProviderError(rawError, selection);
         if (status === 'canceled') {
           emit({ type: 'run.done', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, conversationId: session.sessionId, contentMd, usage, durationSeconds: elapsedSeconds, status, timestamp: new Date().toISOString() });
         } else {
           emit({ type: 'run.error', runId: params.runId, roomId: params.roomId, botId: params.bot.id, messageId: params.messageId, error: errorMessage, timestamp: new Date().toISOString() });
         }
         return { conversationId: session.sessionId, contentMd, thoughts, traces, segments, usage, durationSeconds: elapsedSeconds, status, errorMessage };
+      } finally {
+        if (timeoutTimer) clearTimeout(timeoutTimer);
+        if (abortGraceTimer) clearTimeout(abortGraceTimer);
+        if (abortListener) controller.signal.removeEventListener('abort', abortListener);
       }
     } finally {
       try {

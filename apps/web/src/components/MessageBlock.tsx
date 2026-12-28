@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  AlertTriangle,
   BookmarkPlus,
   BookOpen,
   Check,
@@ -11,10 +12,12 @@ import {
   ExternalLink,
   File as FileIcon,
   FileText,
+  Gauge,
   Globe,
   Music,
   Pin,
   Play,
+  Plug,
   Reply,
   RotateCcw,
   Square,
@@ -413,6 +416,8 @@ interface MessageBlockProps {
   onSaveToMemory?: (message: Message) => void;
   onOpenMemoryEntry?: (entryId: string) => void;
   onJumpToMessage?: (messageId: string) => void;
+  onOpenUsage?: () => void;
+  onOpenProviders?: () => void;
 }
 
 function MemoryMutationChips({
@@ -593,6 +598,42 @@ function ReplyQuoteBanner({
   );
 }
 
+interface ParsedErrorCard {
+  kind: 'quota' | 'auth' | 'context' | 'timeout' | 'generic';
+  title: string;
+  summary: string;
+  details: string | null;
+}
+
+function parseErrorCard(rawMessage: string | null | undefined): ParsedErrorCard {
+  const text = (rawMessage ?? '').trim() || 'Run failed without returning an error detail.';
+  const detailIndex = text.indexOf('\nDetails:');
+  const summary = detailIndex >= 0 ? text.slice(0, detailIndex).trim() : text;
+  const details = detailIndex >= 0 ? text.slice(detailIndex + '\nDetails:'.length).trim() : null;
+
+  if (
+    /token\/quota limit|rate limit or token quota|output token limit|quota|rate[\s._-]*limit|insufficient_quota|429|402|credits?|billing|usage limit|available balance/i.test(
+      text
+    )
+  ) {
+    return { kind: 'quota', title: 'Token / Quota Limit', summary, details };
+  }
+  if (
+    /authentication failed|token expired|invalid_api_key|unauthorized|401|403|connect .+ in takt|provider connections/i.test(
+      text
+    )
+  ) {
+    return { kind: 'auth', title: 'Provider Auth Required', summary, details };
+  }
+  if (/context window|context_length_exceeded|maximum context length/i.test(text)) {
+    return { kind: 'context', title: 'Context Limit Exceeded', summary, details };
+  }
+  if (/timed out/i.test(text)) {
+    return { kind: 'timeout', title: 'Run Timed Out', summary, details };
+  }
+  return { kind: 'generic', title: 'Run Failed', summary, details };
+}
+
 export const MessageBlock = memo(function MessageBlock({
   message,
   bot,
@@ -611,6 +652,8 @@ export const MessageBlock = memo(function MessageBlock({
   onSaveToMemory,
   onOpenMemoryEntry,
   onJumpToMessage,
+  onOpenUsage,
+  onOpenProviders,
 }: MessageBlockProps) {
   const [lightboxAtt, setLightboxAtt] = useState<MessageAttachment | null>(null);
   const [delegationExpanded, setDelegationExpanded] = useState(false);
@@ -847,12 +890,15 @@ export const MessageBlock = memo(function MessageBlock({
   const hasAnyRenderedText = renderGroups.some((g) => g.kind === 'text');
   const hasAnyTools = renderGroups.some((g) => g.kind === 'tools');
   const liveActivityLabel = isLive
-    ? describeMessageLiveActivity({
-        traces: message.traces,
-        thoughts: message.thoughts,
-        hasRenderedText: hasAnyRenderedText,
-      })
+    ? message.status === 'queued'
+      ? 'Queued — waiting for active turn'
+      : describeMessageLiveActivity({
+          traces: message.traces,
+          thoughts: message.thoughts,
+          hasRenderedText: hasAnyRenderedText,
+        })
     : null;
+  const errorCard = message.status === 'error' ? parseErrorCard(message.errorMessage) : null;
 
   return (
     <div
@@ -951,39 +997,70 @@ export const MessageBlock = memo(function MessageBlock({
           />
         )}
 
-        {message.status === 'error' && message.errorMessage && (
-          <div className="flex w-fit max-w-full flex-col gap-2 rounded-[14px] border border-[var(--accent-danger)]/30 bg-[var(--accent-danger-soft)] px-3.5 py-2.5 text-[12px] text-[var(--accent-danger)]">
-            <div className="font-mono-tabular whitespace-pre-wrap break-words">
-              {message.errorMessage}
+        {errorCard && (
+          <div className="flex w-fit max-w-full flex-col gap-2 rounded-[14px] border border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--accent-danger)]">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>{errorCard.title}</span>
             </div>
-            {onQuickPrompt && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
-                    onQuickPrompt(
-                      `${mention}Resume the last task from existing progress in the workspace (do not restart from scratch if output already exists). For heavy or long-running work, run it as a background job.`
-                    );
-                  }}
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-opacity hover:opacity-85"
-                >
-                  <Play className="h-3 w-3 fill-current" strokeWidth={1.7} />
-                  <span>Resume</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
-                    onQuickPrompt(`${mention}Please retry the last request.`);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
-                >
-                  <RotateCcw className="h-3 w-3" strokeWidth={1.7} />
-                  <span>Retry</span>
-                </button>
+            <div className="whitespace-pre-wrap break-words leading-snug text-[var(--text-primary)]">
+              {errorCard.summary}
+            </div>
+            {errorCard.details && (
+              <div className="rounded-[8px] bg-[var(--bg-panel)]/70 px-2.5 py-1.5 font-mono-tabular text-[11px] leading-relaxed text-[var(--accent-danger)] whitespace-pre-wrap break-words">
+                {errorCard.details}
               </div>
             )}
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              {errorCard.kind === 'quota' && onOpenUsage && (
+                <button
+                  type="button"
+                  onClick={onOpenUsage}
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-opacity hover:opacity-85"
+                >
+                  <Gauge className="h-3 w-3" strokeWidth={1.7} />
+                  <span>Check Usage</span>
+                </button>
+              )}
+              {(errorCard.kind === 'quota' || errorCard.kind === 'auth') && onOpenProviders && (
+                <button
+                  type="button"
+                  onClick={onOpenProviders}
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                >
+                  <Plug className="h-3 w-3" strokeWidth={1.7} />
+                  <span>Providers</span>
+                </button>
+              )}
+              {onQuickPrompt && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
+                      onQuickPrompt(
+                        `${mention}Resume the last task from existing progress in the workspace (do not restart from scratch if output already exists). For heavy or long-running work, run it as a background job.`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-opacity hover:opacity-85"
+                  >
+                    <Play className="h-3 w-3 fill-current" strokeWidth={1.7} />
+                    <span>Resume</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
+                      onQuickPrompt(`${mention}Please retry the last request.`);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                  >
+                    <RotateCcw className="h-3 w-3" strokeWidth={1.7} />
+                    <span>Retry</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>
