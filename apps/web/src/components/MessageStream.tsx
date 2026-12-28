@@ -74,8 +74,14 @@ export const MessageStream = memo(function MessageStream({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
-  const pinningRef = useRef(false);
+  const initialPinActiveRef = useRef(true);
+  const userTouchingRef = useRef(false);
+  const smoothPinRef = useRef(false);
   const pinTimerRef = useRef<number | null>(null);
+  const programmaticScrollRef = useRef(false);
+  const programmaticFrameRef = useRef<number | null>(null);
+  const lastScrollTopRef = useRef(0);
+  const observerScrollHeightRef = useRef(0);
   const prevFirstMsgIdRef = useRef<string | null>(null);
   const prevLastMsgIdRef = useRef<string | null>(null);
   const prevScrollHeightRef = useRef(0);
@@ -104,28 +110,48 @@ export const MessageStream = memo(function MessageStream({
     return () => window.clearInterval(timer);
   }, [activeDelegations.length]);
 
+  const cancelPin = useCallback(() => {
+    smoothPinRef.current = false;
+    initialPinActiveRef.current = false;
+    if (pinTimerRef.current !== null) {
+      window.clearTimeout(pinTimerRef.current);
+      pinTimerRef.current = null;
+    }
+    if (programmaticFrameRef.current !== null) {
+      window.cancelAnimationFrame(programmaticFrameRef.current);
+      programmaticFrameRef.current = null;
+    }
+    programmaticScrollRef.current = false;
+  }, []);
+
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'auto') => {
     const el = scrollerRef.current;
     if (!el) return;
-    pinningRef.current = true;
     stickToBottomRef.current = true;
     setShowJump(false);
     if (pinTimerRef.current !== null) {
       window.clearTimeout(pinTimerRef.current);
       pinTimerRef.current = null;
     }
+    if (programmaticFrameRef.current !== null) {
+      window.cancelAnimationFrame(programmaticFrameRef.current);
+      programmaticFrameRef.current = null;
+    }
     if (behavior === 'auto') {
+      smoothPinRef.current = false;
+      programmaticScrollRef.current = true;
       el.scrollTop = el.scrollHeight;
-      pinTimerRef.current = window.setTimeout(() => {
-        pinningRef.current = false;
-        stickToBottomRef.current = true;
-        pinTimerRef.current = null;
-      }, 60);
+      lastScrollTopRef.current = el.scrollTop;
+      observerScrollHeightRef.current = el.scrollHeight;
+      programmaticFrameRef.current = window.requestAnimationFrame(() => {
+        programmaticScrollRef.current = false;
+        programmaticFrameRef.current = null;
+      });
     } else {
+      smoothPinRef.current = true;
       el.scrollTo({ top: el.scrollHeight, behavior });
       pinTimerRef.current = window.setTimeout(() => {
-        pinningRef.current = false;
-        stickToBottomRef.current = true;
+        smoothPinRef.current = false;
         pinTimerRef.current = null;
       }, 450);
     }
@@ -141,17 +167,62 @@ export const MessageStream = memo(function MessageStream({
     onLoadMore();
   }, [hasMore, loadingMore, loadingHistory, onLoadMore]);
 
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (e.deltaY < 0) {
+        cancelPin();
+        stickToBottomRef.current = false;
+      }
+    },
+    [cancelPin]
+  );
+
+  const handleTouchStart = useCallback(() => {
+    userTouchingRef.current = true;
+  }, []);
+
+  const handleTouchMove = useCallback(() => {
+    userTouchingRef.current = true;
+    cancelPin();
+  }, [cancelPin]);
+
+  const handleTouchEnd = useCallback(() => {
+    userTouchingRef.current = false;
+  }, []);
+
   const handleScroll = useCallback(() => {
-    if (pinningRef.current) return;
     const el = scrollerRef.current;
     if (!el) return;
-    const near = isNearBottom(distanceFromBottom(el.scrollHeight, el.scrollTop, el.clientHeight));
-    stickToBottomRef.current = near;
-    if (near) setShowJump(false);
-    if (el.scrollTop <= 80 && hasMore && !loadingMore && !loadingHistory && onLoadMore) {
+    const currentTop = el.scrollTop;
+    const scrolledUp = currentTop < lastScrollTopRef.current - 2;
+    lastScrollTopRef.current = currentTop;
+    observerScrollHeightRef.current = el.scrollHeight;
+
+    if (scrolledUp) {
+      cancelPin();
+      stickToBottomRef.current = false;
+    } else if (programmaticScrollRef.current || smoothPinRef.current) {
+      return;
+    }
+
+    const dist = distanceFromBottom(el.scrollHeight, currentTop, el.clientHeight);
+    const near = isNearBottom(dist);
+    if (scrolledUp && !near) {
+      stickToBottomRef.current = false;
+      setShowJump(true);
+    } else {
+      stickToBottomRef.current = near;
+      if (near) {
+        setShowJump(false);
+      } else {
+        setShowJump(true);
+      }
+    }
+
+    if (currentTop <= 80 && hasMore && !loadingMore && !loadingHistory && onLoadMore) {
       triggerLoadMore();
     }
-  }, [hasMore, loadingMore, loadingHistory, onLoadMore, triggerLoadMore]);
+  }, [cancelPin, hasMore, loadingMore, loadingHistory, onLoadMore, triggerLoadMore]);
 
   const messagesById = useMemo(
     () => new Map(roomMessages.map((m) => [m.id, m])),
@@ -159,22 +230,49 @@ export const MessageStream = memo(function MessageStream({
   );
 
   useEffect(() => {
+    cancelPin();
     stickToBottomRef.current = true;
+    initialPinActiveRef.current = true;
+    userTouchingRef.current = false;
     pendingPrependRef.current = false;
     prevFirstMsgIdRef.current = null;
     prevLastMsgIdRef.current = null;
+    observerScrollHeightRef.current = 0;
+    lastScrollTopRef.current = 0;
     setShowJump(false);
-    const frame = window.requestAnimationFrame(() => scrollToLatest('auto'));
+    const frame = window.requestAnimationFrame(() => {
+      if (initialPinActiveRef.current && !userTouchingRef.current) {
+        scrollToLatest('auto');
+      }
+    });
     return () => window.cancelAnimationFrame(frame);
-  }, [room?.id, scrollToLatest]);
+  }, [room?.id, cancelPin, scrollToLatest]);
 
-  // Keep pinned to the very bottom as async images, syntax highlighters, and diagrams expand height.
+  // Keep pinned to the very bottom as async images, syntax highlighters, and diagrams expand height,
+  // but never yank the viewport back down if the user scrolled up or is actively touching/dragging.
   useEffect(() => {
     const contentEl = contentRef.current;
-    if (!contentEl || typeof ResizeObserver === 'undefined') return;
+    const scrollerEl = scrollerRef.current;
+    if (!contentEl || !scrollerEl || typeof ResizeObserver === 'undefined') return;
+    observerScrollHeightRef.current = scrollerEl.scrollHeight;
     const observer = new ResizeObserver(() => {
-      if (stickToBottomRef.current && !pendingPrependRef.current) {
+      const prevHeight = observerScrollHeightRef.current;
+      const nextHeight = scrollerEl.scrollHeight;
+      observerScrollHeightRef.current = nextHeight;
+
+      if (pendingPrependRef.current || userTouchingRef.current || !stickToBottomRef.current) {
+        return;
+      }
+      if (nextHeight <= prevHeight) {
+        return;
+      }
+      const wasNearBottom =
+        initialPinActiveRef.current ||
+        isNearBottom(distanceFromBottom(prevHeight, scrollerEl.scrollTop, scrollerEl.clientHeight));
+      if (wasNearBottom) {
         scrollToLatest('auto');
+      } else {
+        stickToBottomRef.current = false;
       }
     });
     observer.observe(contentEl);
@@ -195,7 +293,17 @@ export const MessageStream = memo(function MessageStream({
     ) {
       const delta = el.scrollHeight - prevScrollHeightRef.current;
       if (delta > 0) {
+        programmaticScrollRef.current = true;
         el.scrollTop += delta;
+        lastScrollTopRef.current = el.scrollTop;
+        observerScrollHeightRef.current = el.scrollHeight;
+        if (programmaticFrameRef.current !== null) {
+          window.cancelAnimationFrame(programmaticFrameRef.current);
+        }
+        programmaticFrameRef.current = window.requestAnimationFrame(() => {
+          programmaticScrollRef.current = false;
+          programmaticFrameRef.current = null;
+        });
       }
       pendingPrependRef.current = false;
       prevFirstMsgIdRef.current = firstId;
@@ -211,7 +319,7 @@ export const MessageStream = memo(function MessageStream({
     prevFirstMsgIdRef.current = firstId;
     prevLastMsgIdRef.current = lastId;
 
-    if (stickToBottomRef.current) {
+    if (stickToBottomRef.current && !userTouchingRef.current) {
       scrollToLatest('auto');
       return;
     }
@@ -227,6 +335,9 @@ export const MessageStream = memo(function MessageStream({
       }
       if (pinTimerRef.current !== null) {
         window.clearTimeout(pinTimerRef.current);
+      }
+      if (programmaticFrameRef.current !== null) {
+        window.cancelAnimationFrame(programmaticFrameRef.current);
       }
     };
   }, []);
@@ -288,6 +399,11 @@ export const MessageStream = memo(function MessageStream({
     <div
       ref={scrollerRef}
       onScroll={handleScroll}
+      onWheel={handleWheel}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
       className="flex-1 overflow-x-hidden overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6"
     >
       <div ref={contentRef} className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-4">
