@@ -1,12 +1,13 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Loader2, MessageCircle } from 'lucide-react';
-import type { Bot, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
+import type { Bot, McpAuthRequest, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
 import { distanceFromBottom, isNearBottom } from '../lib/scroll-follow';
 import { useChatAccent } from '../lib/theme';
 import { BotAvatar } from './BotAvatar';
 import { LiveActivityIndicator } from './LiveActivityIndicator';
 import { MessageBlock } from './MessageBlock';
 import { SecretRequestCard } from './SecretRequestCard';
+import { McpAuthRequestCard } from './McpAuthRequestCard';
 
 export interface ActiveDelegationActivity {
   taskId: string;
@@ -25,6 +26,7 @@ interface MessageStreamProps {
   loadingMore?: boolean;
   onLoadMore?: () => void;
   secretRequests?: SecretRequest[];
+  mcpAuthRequests?: McpAuthRequest[];
   activeDelegations?: ActiveDelegationActivity[];
   botsById: Map<string, Bot>;
   onSelectBot: (botId: string) => void;
@@ -37,6 +39,8 @@ interface MessageStreamProps {
   onOpenMemoryEntry?: (entryId: string) => void;
   onSubmitSecretRequest?: (requestId: string, value: string, scope: SecretScope) => Promise<void>;
   onSkipSecretRequest?: (requestId: string) => Promise<void>;
+  onUpdateMcpAuthRequest?: (next: McpAuthRequest) => void;
+  onSkipMcpAuthRequest?: (requestId: string) => Promise<void>;
 }
 
 export const MessageStream = memo(function MessageStream({
@@ -47,6 +51,7 @@ export const MessageStream = memo(function MessageStream({
   loadingMore = false,
   onLoadMore,
   secretRequests = [],
+  mcpAuthRequests = [],
   activeDelegations = [],
   botsById,
   onSelectBot,
@@ -59,6 +64,8 @@ export const MessageStream = memo(function MessageStream({
   onOpenMemoryEntry,
   onSubmitSecretRequest,
   onSkipSecretRequest,
+  onUpdateMcpAuthRequest,
+  onSkipMcpAuthRequest,
 }: MessageStreamProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -419,6 +426,19 @@ export const MessageStream = memo(function MessageStream({
                 bot={req.botId ? botsById.get(req.botId) : undefined}
                 onSubmit={onSubmitSecretRequest}
                 onSkip={onSkipSecretRequest}
+              />
+            ))}
+          </div>
+        )}
+        {mcpAuthRequests.length > 0 && onUpdateMcpAuthRequest && onSkipMcpAuthRequest && (
+          <div className="flex flex-col gap-2.5 pt-1">
+            {mcpAuthRequests.map((req) => (
+              <McpAuthRequestCard
+                key={req.id}
+                request={req}
+                bot={req.botId ? botsById.get(req.botId) : undefined}
+                onUpdated={onUpdateMcpAuthRequest}
+                onSkip={onSkipMcpAuthRequest}
               />
             ))}
           </div>

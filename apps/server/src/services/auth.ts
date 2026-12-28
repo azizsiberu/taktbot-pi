@@ -286,7 +286,8 @@ export function createAuthMiddleware(
         pathname === '/api/branding/icon-192.png' ||
         pathname === '/api/branding/icon-512.png') &&
         c.req.method === 'GET') ||
-      (pathname === '/api/pi/oauth/callback' && c.req.method === 'GET')
+      (pathname === '/api/pi/oauth/callback' && c.req.method === 'GET') ||
+      (pathname === '/api/mcp/oauth/callback' && c.req.method === 'GET')
     ) {
       return next();
     }

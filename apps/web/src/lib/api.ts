@@ -18,6 +18,8 @@ import type {
   CreateRoutineInput,
   HealthResponse,
   ImportMemoryUrlInput,
+  McpAuthRequest,
+  McpConnectionInfo,
   McpServerConfig,
   MemoryContextPreview,
   MemoryEntry,
@@ -365,6 +367,141 @@ export const api = {
       { method: 'POST' }
     ),
 
+  getMcpConnections: (botId?: string) =>
+    request<{ connections: McpConnectionInfo[] }>(
+      botId ? `/api/mcp/connections?botId=${encodeURIComponent(botId)}` : '/api/mcp/connections'
+    ),
+
+  startDirectMcpOAuth: (input: {
+    name: string;
+    serverUrl: string;
+    scope?: SecretScope;
+    botId?: string | null;
+    redirectUri?: string;
+    clientId?: string;
+    clientSecret?: string;
+  }) =>
+    request<{
+      authUrl: string;
+      state: string;
+      serverUrl: string;
+      name: string;
+      manualCallback?: boolean;
+    }>('/api/mcp/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  completeDirectMcpOAuth: (input: { callbackUrl: string; state?: string }) =>
+    request<{
+      connected: boolean;
+      connection: McpConnectionInfo;
+      connections: McpConnectionInfo[];
+    }>('/api/mcp/oauth/complete', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  connectDirectMcp: (input: {
+    name: string;
+    serverUrl: string;
+    authMethod: 'bearer' | 'headers' | 'none';
+    token?: string;
+    headerName?: string;
+    headers?: Record<string, string>;
+    scope?: SecretScope;
+    botId?: string | null;
+  }) =>
+    request<{
+      connected: boolean;
+      connection: McpConnectionInfo;
+      connections: McpConnectionInfo[];
+    }>('/api/mcp/connect', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  testDirectMcpConnection: (name: string) =>
+    request<{
+      ok: boolean;
+      toolCount: number | null;
+      error?: string;
+      connection: McpConnectionInfo | null;
+      connections: McpConnectionInfo[];
+    }>(`/api/mcp/connections/${encodeURIComponent(name)}/test`, {
+      method: 'POST',
+    }),
+
+  disconnectDirectMcpConnection: (name: string) =>
+    request<{ deleted: boolean; name: string; connections: McpConnectionInfo[] }>(
+      `/api/mcp/connections/${encodeURIComponent(name)}`,
+      { method: 'DELETE' }
+    ),
+
+  getMcpAuthRequests: (roomId?: string) =>
+    request<{ requests: McpAuthRequest[] }>(
+      roomId
+        ? `/api/mcp/auth-requests?roomId=${encodeURIComponent(roomId)}`
+        : '/api/mcp/auth-requests'
+    ),
+
+  startMcpAuthRequestOAuth: (
+    id: string,
+    input?: { serverUrl?: string; scope?: SecretScope; redirectUri?: string }
+  ) =>
+    request<{
+      authUrl?: string;
+      state?: string;
+      serverUrl?: string;
+      manualCallback?: boolean;
+      composio?: boolean;
+      alreadyConnected?: boolean;
+      request?: McpAuthRequest;
+    }>(`/api/mcp/auth-requests/${encodeURIComponent(id)}/oauth/start`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    }),
+
+  completeMcpAuthRequestOAuth: (id: string, input: { callbackUrl?: string; state?: string }) =>
+    request<{ status: 'connected'; request?: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/oauth/complete`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  connectMcpAuthRequest: (
+    id: string,
+    input: {
+      authMethod: 'bearer' | 'headers' | 'none';
+      serverUrl: string;
+      token?: string;
+      headerName?: string;
+      headers?: Record<string, string>;
+      scope?: SecretScope;
+    }
+  ) =>
+    request<{ status: 'connected'; request?: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/connect`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  confirmMcpAuthRequestComposio: (id: string) =>
+    request<{ connected: boolean; request?: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/confirm-composio`,
+      { method: 'POST' }
+    ),
+
+  skipMcpAuthRequest: (id: string) =>
+    request<{ status: 'skipped'; request: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/skip`,
+      { method: 'POST' }
+    ),
+
   createRoom: (input: CreateRoomInput) =>
     request<{ room: Room }>('/api/rooms', {
       method: 'POST',
@@ -638,6 +775,8 @@ const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'run.error',
   'secret.request.created',
   'secret.request.resolved',
+  'mcp.auth.created',
+  'mcp.auth.resolved',
   'job.updated',
   'room.cleared',
   'room.deleted',
@@ -654,6 +793,8 @@ const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'run.error',
   'secret.request.created',
   'secret.request.resolved',
+  'mcp.auth.created',
+  'mcp.auth.resolved',
   'job.updated',
   'room.cleared',
   'room.deleted',

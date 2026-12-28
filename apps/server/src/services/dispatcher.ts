@@ -23,6 +23,7 @@ import {
   type StagedBotAttachment,
 } from './attachments.js';
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
+import { listMcpConnections } from './mcp-connections.js';
 import { inspectBotWorkspace } from './workspace.js';
 import { continuationPrompt, steerPromptAddition } from './live-steer.js';
 import { isDeferredActionPromise } from './reply-first.js';
@@ -426,6 +427,9 @@ export class MessageDispatcher {
     const secretVaultHabit =
       '[Takt Habit - Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` - read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
 
+    const mcpConnectionHabit =
+      '[Takt Habit - MCP & OAuth Connections: Call `takt_list_mcp_servers` first to inspect connected direct OAuth/API-key MCP servers, per-bot `.agents/mcp_config.json` servers, and Composio apps. NEVER ask the user to paste OAuth tokens or MCP API keys in plain chat. To connect a remote MCP server via direct OAuth 2.0 (outside Composio), Bearer/API key, custom headers, or Composio app, call `takt_request_mcp_auth` to display an interactive OAuth / API Key card directly inside the chat. Users can also configure MCP servers manually in Apps / Extensions Studio -> MCP tab.]';
+
     const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Continue the existing thread for the same project: pass the same project name, or threadId from takt_list_bot_threads. Pass newThread:true only when the user wants a separate project. The result is reported back to this chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status, takt_steer_task to revise active tasks without starting over, and takt_cancel_task to stop them.]';
 
     const backgroundJobHabit =
@@ -471,7 +475,10 @@ export class MessageDispatcher {
 
     const workspaceToolsLine = (() => {
       const ws = inspectBotWorkspace(opts.targetBot.id, opts.targetBot.cwd);
-      const activeMcps = ws.mcpServers.filter((m) => !m.disabled).map((m) => m.name);
+      const directMcps = listMcpConnections(this.db, opts.targetBot.id).map((m) => m.name);
+      const activeMcps = Array.from(
+        new Set([...ws.mcpServers.filter((m) => !m.disabled).map((m) => m.name), ...directMcps])
+      );
       const skillNames = ws.skills.map((s) => s.slug);
       const availableSecretNames = listSecrets(this.db)
         .filter((s) => s.scope === 'all' || s.botIds.includes(opts.targetBot.id))
@@ -523,6 +530,7 @@ export class MessageDispatcher {
         workspaceToolsLine,
         replyFirstHabit,
         secretVaultHabit,
+        mcpConnectionHabit,
         memoryHabit,
         taskHabit,
         backgroundJobHabit,
@@ -560,6 +568,7 @@ export class MessageDispatcher {
       workspaceToolsLine,
       replyFirstHabit,
       secretVaultHabit,
+      mcpConnectionHabit,
       memoryHabit,
       taskHabit,
       backgroundJobHabit,

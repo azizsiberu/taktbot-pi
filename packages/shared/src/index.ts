@@ -326,6 +326,67 @@ export interface CreateSecretRequestInput {
   wait?: boolean;
 }
 
+export type McpAuthMethod = 'oauth' | 'bearer' | 'headers' | 'none';
+
+export interface McpConnectionInfo {
+  name: string;
+  serverUrl: string;
+  authMethod: McpAuthMethod;
+  scope: SecretScope;
+  botId?: string | null;
+  status: 'connected' | 'error';
+  connectedAt: string;
+  expiresAt?: string | null;
+  hasRefreshToken?: boolean;
+  headerName?: string | null;
+  tokenHint?: string | null;
+  accountLabel?: string | null;
+  toolCount?: number | null;
+  lastError?: string | null;
+}
+
+export type McpAuthRequestKind = 'oauth' | 'bearer' | 'headers' | 'composio' | 'plugin';
+export type McpAuthRequestStatus = 'pending' | 'connected' | 'skipped' | 'expired';
+
+export interface McpAuthRequest {
+  id: string;
+  roomId: string;
+  botId: string | null;
+  serverName: string;
+  title: string;
+  description?: string | null;
+  kind: McpAuthRequestKind;
+  serverUrl?: string | null;
+  pluginName?: string | null;
+  toolkitSlug?: string | null;
+  headerName?: string | null;
+  placeholder?: string | null;
+  scope: SecretScope;
+  status: McpAuthRequestStatus;
+  toolCount?: number | null;
+  accountLabel?: string | null;
+  tokenHint?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface CreateMcpAuthRequestInput {
+  roomId?: string;
+  botId?: string | null;
+  serverName: string;
+  title?: string;
+  description?: string;
+  kind?: McpAuthRequestKind;
+  serverUrl?: string;
+  pluginName?: string;
+  toolkitSlug?: string;
+  headerName?: string;
+  placeholder?: string;
+  scope?: SecretScope;
+  force?: boolean;
+  wait?: boolean;
+}
+
 export type AttachmentKind = 'image' | 'video' | 'audio' | 'pdf' | 'file';
 
 export interface MessageAttachment {
@@ -839,6 +900,18 @@ export type TaktSseEvent =
       type: 'secret.request.resolved';
       roomId: string;
       request: SecretRequest;
+      timestamp: string;
+    }
+  | {
+      type: 'mcp.auth.created';
+      roomId: string;
+      request: McpAuthRequest;
+      timestamp: string;
+    }
+  | {
+      type: 'mcp.auth.resolved';
+      roomId: string;
+      request: McpAuthRequest;
       timestamp: string;
     }
   | {

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
@@ -24,11 +24,12 @@ import {
 } from '@takt/shared';
 import { api } from '../lib/api';
 import { ComposioCatalogSection, ToolkitIcon } from './ComposioCatalogSection';
+import { McpServersSection } from './McpServersSection';
 import { EmptyState } from './ui/EmptyState';
 
 export type ExtensionsTab = 'plugins-mcp' | 'skills';
 
-type AppsView = 'explore' | 'installed' | 'skills' | 'runtime';
+type AppsView = 'explore' | 'mcp' | 'installed' | 'skills' | 'runtime';
 
 interface ExtensionsModalProps {
   bots: Bot[];
@@ -219,6 +220,7 @@ export function ExtensionsModal({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connectedCount, setConnectedCount] = useState(0);
+  const [mcpCount, setMcpCount] = useState(0);
 
   // Skill URL import and custom form
   const [skillUrl, setSkillUrl] = useState('');
@@ -231,6 +233,19 @@ export function ExtensionsModal({
     () => bots.find((b) => b.id === targetBotId) ?? bots[0] ?? null,
     [bots, targetBotId]
   );
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .getMcpConnections()
+      .then((res) => {
+        if (active) setMcpCount(res.connections.length);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!targetBot) {
@@ -354,6 +369,7 @@ export function ExtensionsModal({
 
   const tabs: { id: AppsView; label: string }[] = [
     { id: 'explore', label: 'Explore' },
+    { id: 'mcp', label: `MCP${mcpCount > 0 ? ` (${mcpCount})` : ''}` },
     { id: 'installed', label: 'Your apps' },
     { id: 'skills', label: `Skills${workspace ? ` (${workspace.skills.length})` : ''}` },
     { id: 'runtime', label: 'Runtime' },
@@ -385,16 +401,16 @@ export function ExtensionsModal({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="font-display text-[17px] font-bold text-[var(--text-primary)]">
-                  Apps
+                  Apps &amp; MCP
                 </h2>
-                {connectedCount > 0 && (
+                {connectedCount + mcpCount > 0 && (
                   <span className="rounded-full border border-[var(--accent-success)]/30 bg-[var(--accent-success-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-success)]">
-                    {connectedCount} connected
+                    {connectedCount + mcpCount} connected
                   </span>
                 )}
               </div>
               <p className="mt-0.5 truncate text-[11.5px] text-[var(--text-secondary)]">
-                Connect apps, skills, and tools to your bots
+                Connect Composio apps, direct OAuth / API-key MCP servers, and skills
               </p>
             </div>
           </div>
@@ -430,7 +446,7 @@ export function ExtensionsModal({
             })}
           </div>
 
-          {bots.length > 0 && (view === 'skills' || view === 'runtime') && (
+          {bots.length > 0 && (view === 'mcp' || view === 'skills' || view === 'runtime') && (
             <div className="flex items-center gap-2">
               <span className="text-[11px] text-[var(--text-muted)]">Bot</span>
               <select
@@ -485,6 +501,15 @@ export function ExtensionsModal({
             <ComposioCatalogSection
               searchQuery={query}
               onStatusChange={(status) => setConnectedCount(status.connectedCount)}
+            />
+          )}
+
+          {view === 'mcp' && (
+            <McpServersSection
+              targetBot={targetBot}
+              workspace={workspace}
+              onWorkspaceUpdated={syncWorkspace}
+              onCountChange={setMcpCount}
             />
           )}
 

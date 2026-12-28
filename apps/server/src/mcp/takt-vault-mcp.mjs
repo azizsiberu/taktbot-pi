@@ -56,6 +56,66 @@ const TOOLS = [
       required: ['name'],
     },
   },
+  {
+    name: 'takt_list_mcp_servers',
+    description:
+      'List all configured and connected MCP servers available to this bot (direct OAuth 2.0 / Bearer / API-key MCP connections, per-bot workspace MCP servers in .agents/mcp_config.json, and Composio toolkits) plus where the user can configure MCP in Extensions Studio. Always check this before asking to connect an MCP server.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'takt_request_mcp_auth',
+    description:
+      'Display an interactive MCP connection card directly in the user chat so the user can authenticate via direct OAuth 2.0 (outside Composio), paste a Bearer token / API key, enter custom HTTP headers, or authorize a Composio app. Waits until the user connects or skips and returns { status, serverName, toolCount, accountLabel, tokenHint }. Never ask the user to paste API keys or OAuth tokens in plain chat.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        serverName: {
+          type: 'string',
+          description: 'Short MCP server identifier (e.g. supabase, linear, notion, github, stripe)',
+        },
+        title: {
+          type: 'string',
+          description: 'Clear card title (e.g. "Connect Supabase MCP")',
+        },
+        description: {
+          type: 'string',
+          description: 'Brief explanation of why this MCP server is needed',
+        },
+        kind: {
+          type: 'string',
+          enum: ['oauth', 'bearer', 'headers', 'composio'],
+          description:
+            'Preferred auth mode: "oauth" for direct remote MCP OAuth 2.0 (outside Composio), "bearer" for API key / Bearer token, "headers" for custom HTTP headers, or "composio" for a Composio toolkit.',
+        },
+        serverUrl: {
+          type: 'string',
+          description: 'Remote Streamable HTTP MCP server URL (e.g. https://mcp.supabase.com/mcp)',
+        },
+        toolkitSlug: {
+          type: 'string',
+          description: 'Optional Composio toolkit slug when kind is "composio" (e.g. gmail, slack, notion)',
+        },
+        headerName: {
+          type: 'string',
+          description: 'Optional HTTP header name for API keys (defaults to "Authorization" with Bearer prefix)',
+        },
+        placeholder: {
+          type: 'string',
+          description: 'Optional masked placeholder for token input (e.g. "sbp_...", "lin_api_...")',
+        },
+        scope: {
+          type: 'string',
+          enum: ['all', 'bots'],
+          description: '"all" (shared across all bots, default) or "bots" (scoped to this bot)',
+        },
+        force: {
+          type: 'boolean',
+          description: 'Set true only when explicitly reconnecting or rotating credentials',
+        },
+      },
+      required: ['serverName'],
+    },
+  },
 ];
 
 async function apiFetch(pathname, init = {}) {
@@ -106,7 +166,7 @@ async function executeTool(name, args = {}) {
         method: 'POST',
         body: JSON.stringify({
           name: varName,
-          title: args.title || `Masukkan ${varName}`,
+          title: args.title || `Enter ${varName}`,
           description: args.description || undefined,
           placeholder: args.placeholder || undefined,
           scope: args.scope === 'all' ? 'all' : 'bots',
@@ -135,6 +195,57 @@ async function executeTool(name, args = {}) {
           res.status === 'expired'
             ? 'The secret prompt timed out before the user submitted it.'
             : 'The user chose to skip providing this secret. Respect their choice and do not ask again unless they request it.',
+      };
+    }
+
+    case 'takt_list_mcp_servers': {
+      const qs = BOT_ID ? `?botId=${encodeURIComponent(BOT_ID)}` : '';
+      return await apiFetch(`/api/mcp/summary${qs}`);
+    }
+
+    case 'takt_request_mcp_auth': {
+      const serverName = String(args.serverName || args.toolkitSlug || '').trim();
+      if (!serverName) {
+        throw new Error('Parameter "serverName" is required (e.g. supabase, linear, notion)');
+      }
+      const res = await apiFetch('/api/mcp/auth-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          serverName,
+          title: args.title || `Connect ${serverName} MCP`,
+          description: args.description || undefined,
+          kind: args.kind || 'oauth',
+          serverUrl: args.serverUrl || undefined,
+          toolkitSlug: args.toolkitSlug || undefined,
+          headerName: args.headerName || undefined,
+          placeholder: args.placeholder || undefined,
+          scope: args.scope === 'bots' ? 'bots' : 'all',
+          force: Boolean(args.force),
+          botId: BOT_ID || undefined,
+          roomId: ROOM_ID || undefined,
+          wait: true,
+        }),
+      });
+
+      if (res.status === 'connected' || res.status === 'already_connected') {
+        return {
+          status: res.status,
+          serverName: res.serverName || serverName,
+          toolCount: res.toolCount ?? null,
+          accountLabel: res.accountLabel ?? null,
+          tokenHint: res.tokenHint ?? null,
+          note:
+            'MCP connection is saved and ready. Newly added MCP tools are loaded automatically on the next agent turn if they were not already present in the current turn.',
+        };
+      }
+
+      return {
+        status: res.status || 'skipped',
+        serverName: res.serverName || serverName,
+        note:
+          res.status === 'expired'
+            ? 'The MCP connection card timed out before the user finished connecting.'
+            : 'The user chose to skip connecting this MCP server. Respect their choice and do not ask again unless they request it.',
       };
     }
 

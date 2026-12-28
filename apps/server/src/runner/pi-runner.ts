@@ -26,6 +26,7 @@ import { eq } from 'drizzle-orm';
 import type { AgentRunner, ProviderQuotaResult, RunExecutionParams, RunExecutionResult } from './runner.js';
 import { connectPiInternalTools } from './pi-internal-tools.js';
 import { connectPiComposioTools, type PiComposioToolBridge } from './pi-composio-tools.js';
+import { connectPiCustomMcpTools, type PiCustomMcpBridge } from './pi-mcp-tools.js';
 import { preparePiAttachments } from './pi-attachments.js';
 import { PiModelDiscoveryCache } from './pi-model-cache.js';
 import { createPiBuiltinTools, createPiPermissionExtension } from './pi-builtin-tools.js';
@@ -667,6 +668,7 @@ export class PiRunner implements AgentRunner {
     let runtime: ModelRuntime | null = null;
     let toolBridge: Awaited<ReturnType<typeof connectPiInternalTools>> | null = null;
     let composioToolBridge: PiComposioToolBridge | null = null;
+    let customMcpBridge: PiCustomMcpBridge | null = null;
     let session: Awaited<ReturnType<typeof createAgentSession>>['session'] | null = null;
     let unsubscribe: (() => void) | null = null;
     const sessionFile = piSessionFilePath(
@@ -740,6 +742,20 @@ export class PiRunner implements AgentRunner {
       } catch {
         // External integrations are optional; internal Takt tools remain available during outages.
       }
+
+      try {
+        customMcpBridge = await connectPiCustomMcpTools({
+          db: this.db,
+          sessionSecret: this.sessionSecret,
+          botId: params.bot.id,
+          cwd: workspaceCwd,
+          extraEnv: params.extraEnv,
+          signal: controller.signal,
+        });
+      } catch {
+        // External MCP servers are optional; internal Takt tools remain available during outages.
+      }
+
       if (controller.signal.aborted || active.canceled) {
         return this.canceledResult(params, startedAt, null);
       }
@@ -753,6 +769,7 @@ export class PiRunner implements AgentRunner {
         ...builtinTools,
         ...toolBridge.tools,
         ...(composioToolBridge?.tools ?? []),
+        ...(customMcpBridge?.tools ?? []),
       ];
       const activeToolNames = [...new Set(customTools.map((tool) => tool.name))];
       const settingsManager = SettingsManager.create(workspaceCwd, this.agentDir);
@@ -905,6 +922,7 @@ export class PiRunner implements AgentRunner {
         await Promise.allSettled([
           toolBridge?.close() ?? Promise.resolve(),
           composioToolBridge?.close() ?? Promise.resolve(),
+          customMcpBridge?.close() ?? Promise.resolve(),
         ]);
         if (params.sessionMode === 'fresh') {
           try {

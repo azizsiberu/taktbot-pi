@@ -12,6 +12,7 @@ import { SessionQueue } from './runner/queue.js';
 import { StreamHub } from './runner/stream-hub.js';
 import { MessageDispatcher } from './services/dispatcher.js';
 import { SecretRequestHub } from './services/secret-requests.js';
+import { McpAuthRequestHub } from './services/mcp-auth-requests.js';
 import { syncSecretFiles } from './services/secrets.js';
 import {
   authenticateLogin,
@@ -37,6 +38,7 @@ import { createModelsRoutes } from './routes/models.js';
 import { createPiProviderRoutes } from './routes/pi-providers.js';
 import { createUsageRoutes } from './routes/usage.js';
 import { createSecretsRoutes } from './routes/secrets.js';
+import { createMcpRoutes } from './routes/mcp.js';
 import { createRoutinesRoutes } from './routes/routines.js';
 import { createJobsRoutes } from './routes/jobs.js';
 import { createComposioRoutes } from './routes/composio.js';
@@ -81,6 +83,7 @@ export function createTaktApp(opts: {
   const queue = new SessionQueue();
   const streamHub = new StreamHub();
   const secretRequestHub = new SecretRequestHub(streamHub);
+  const mcpAuthRequestHub = new McpAuthRequestHub(streamHub);
   const jobManager = new JobManager({ db: opts.db, streamHub });
   jobManager.reconcileStaleJobs();
   syncSecretFiles(opts.db, sessionSecret, opts.config.dataDir);
@@ -409,6 +412,15 @@ export function createTaktApp(opts: {
       sessionSecret,
       dataDir: opts.config.dataDir,
       secretRequestHub,
+      runner: agentRunner,
+    })
+  );
+  app.route(
+    '/api/mcp',
+    createMcpRoutes({
+      db: opts.db,
+      sessionSecret,
+      mcpAuthRequestHub,
       runner: agentRunner,
     })
   );
