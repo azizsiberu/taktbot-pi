@@ -119,13 +119,32 @@ const TOOLS = [
     },
   },
   {
+    name: 'takt_list_models',
+    description:
+      'List all connected AI providers (OAuth, API key, or custom endpoints) and their available models in Takt. Always call this before creating or updating a bot model so you pick a valid connected providerId and modelId.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        providerId: {
+          type: 'string',
+          description: 'Optional provider ID filter (e.g. openai-codex, anthropic, google, github-copilot)',
+        },
+        refresh: {
+          type: 'boolean',
+          description: 'Set true to force refresh models from connected providers',
+        },
+      },
+    },
+  },
+  {
     name: 'takt_list_bots',
-    description: 'List all bots currently configured in Takt, including their handle, role, model, and permission policy.',
+    description: 'List all bots currently configured in Takt, including their handle, role, providerId, modelId, model, and permission policy.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'takt_create_bot',
-    description: 'Create a new specialist bot in Takt and auto-scaffold its isolated workspace and DM room.',
+    description:
+      'Create a new specialist bot in Takt and auto-scaffold its isolated workspace and DM room. Call takt_list_models first to pick a connected providerId and modelId.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -141,9 +160,18 @@ const TOOLS = [
           enum: ['read-only', 'workspace', 'sandbox', 'full'],
           description: 'Tool permission policy for the new bot',
         },
-        model: { type: 'string' },
-        providerId: { type: 'string', description: 'Optional Pi provider ID' },
-        modelId: { type: 'string', description: 'Optional Pi model ID' },
+        providerId: {
+          type: 'string',
+          description: 'Connected provider ID from takt_list_models (e.g. openai-codex, anthropic, google)',
+        },
+        modelId: {
+          type: 'string',
+          description: 'Model ID from takt_list_models for the chosen provider (e.g. gpt-5.3-codex, claude-sonnet-4-5)',
+        },
+        model: {
+          type: 'string',
+          description: 'Optional shorthand "providerId/modelId" if providerId and modelId are not passed separately',
+        },
         systemRules: { type: 'string', description: 'Detailed persona rules written to .agents/rules/persona.md' },
       },
       required: ['handle', 'name'],
@@ -151,14 +179,26 @@ const TOOLS = [
   },
   {
     name: 'takt_update_bot',
-    description: 'Update an existing bot by handle (e.g. @coder) or ID (name, tagline, model, permissionMode, systemRules).',
+    description:
+      'Update an existing bot by handle (e.g. @coder) or ID, including changing its connected providerId and modelId, name, tagline, permissionMode, or systemRules. Call takt_list_models first to verify connected providers and models.',
     inputSchema: {
       type: 'object',
       properties: {
         bot: { type: 'string', description: 'Bot handle (e.g. @coder) or bot ID' },
         name: { type: 'string' },
         tagline: { type: 'string' },
-        model: { type: 'string' },
+        providerId: {
+          type: 'string',
+          description: 'Connected provider ID from takt_list_models (pass null with modelId: null to clear)',
+        },
+        modelId: {
+          type: 'string',
+          description: 'Model ID from takt_list_models for the chosen provider',
+        },
+        model: {
+          type: 'string',
+          description: 'Optional shorthand "providerId/modelId"',
+        },
         permissionMode: { type: 'string', enum: ['read-only', 'workspace', 'sandbox', 'full'] },
         systemRules: { type: 'string' },
       },
@@ -454,13 +494,189 @@ async function resolveRoomId(roomRef) {
   return found;
 }
 
+async function fetchConnectedProvidersAndModels(opts = {}) {
+  const qs = new URLSearchParams();
+  if (opts.providerId) qs.set('provider', String(opts.providerId).trim());
+  if (opts.refresh) qs.set('refresh', '1');
+  const query = qs.toString();
+
+  const [providersRes, modelsRes] = await Promise.all([
+    apiFetch('/api/pi/providers'),
+    apiFetch(`/api/pi/models${query ? `?${query}` : ''}`),
+  ]);
+
+  const allProviders = Array.isArray(providersRes.providers) ? providersRes.providers : [];
+  const connected = allProviders.filter((p) => p.configured);
+  const connectedIds = new Set(connected.map((p) => p.id));
+  const allModels = Array.isArray(modelsRes.models) ? modelsRes.models : [];
+  const connectedModels = allModels.filter((m) => connectedIds.has(m.providerId));
+
+  return { connected, connectedIds, connectedModels };
+}
+
+async function resolveConnectedModelSelection(args) {
+  const hasExplicitProvider = args.providerId !== undefined;
+  const hasExplicitModelId = args.modelId !== undefined;
+  const hasModel = args.model !== undefined;
+  if (!hasExplicitProvider && !hasExplicitModelId && !hasModel) {
+    return null;
+  }
+
+  let providerId = typeof args.providerId === 'string' ? args.providerId.trim() : '';
+  let modelId = typeof args.modelId === 'string' ? args.modelId.trim() : '';
+  const rawModel = typeof args.model === 'string' ? args.model.trim() : '';
+
+  // Allow explicit clear when caller passes null/empty
+  if (!providerId && !modelId && !rawModel) {
+    return { providerId: null, modelId: null, model: null };
+  }
+
+  if (!providerId && !modelId && rawModel.includes('/')) {
+    const slash = rawModel.indexOf('/');
+    providerId = rawModel.slice(0, slash).trim();
+    modelId = rawModel.slice(slash + 1).trim();
+  } else if (!modelId && rawModel && !rawModel.includes('/')) {
+    modelId = rawModel;
+  }
+
+  const { connected, connectedModels } = await fetchConnectedProvidersAndModels();
+  if (connected.length === 0) {
+    throw new Error(
+      'No AI providers are connected yet. Ask the owner to connect a provider in Provider Connections first.'
+    );
+  }
+
+  // Match provider case-insensitively by id or name if supplied
+  if (providerId) {
+    const normProvider = providerId.toLowerCase();
+    const matchedProvider = connected.find(
+      (p) => p.id.toLowerCase() === normProvider || String(p.name || '').toLowerCase() === normProvider
+    );
+    if (!matchedProvider) {
+      const connectedSummary = connected.map((p) => `${p.id} (${p.name})`).join(', ');
+      throw new Error(
+        `Provider "${providerId}" is not connected. Choose from connected providers: ${connectedSummary}. Call takt_list_models to see available models.`
+      );
+    }
+    providerId = matchedProvider.id;
+  }
+
+  // If only modelId was given without providerId, find it among connected providers
+  if (!providerId && modelId) {
+    const normModel = modelId.toLowerCase();
+    const matches = connectedModels.filter(
+      (m) => m.id.toLowerCase() === normModel || String(m.name || '').toLowerCase() === normModel
+    );
+    if (matches.length === 1) {
+      providerId = matches[0].providerId;
+      modelId = matches[0].id;
+    } else if (matches.length > 1) {
+      const options = matches.map((m) => `${m.providerId}/${m.id}`).join(', ');
+      throw new Error(
+        `Model "${modelId}" exists on multiple connected providers (${options}). Specify providerId explicitly.`
+      );
+    } else {
+      const sample = connectedModels.slice(0, 12).map((m) => `${m.providerId}/${m.id}`).join(', ');
+      throw new Error(
+        `Model "${modelId}" was not found on any connected provider. Call takt_list_models first. Examples: ${sample}`
+      );
+    }
+  }
+
+  if (!providerId || !modelId) {
+    throw new Error(
+      'Provide both providerId and modelId from a connected provider (call takt_list_models to see valid options).'
+    );
+  }
+
+  const providerModels = connectedModels.filter((m) => m.providerId === providerId);
+  if (providerModels.length > 0) {
+    const normModel = modelId.toLowerCase();
+    const exact = providerModels.find(
+      (m) => m.id.toLowerCase() === normModel || String(m.name || '').toLowerCase() === normModel
+    );
+    if (!exact) {
+      const available = providerModels.slice(0, 12).map((m) => m.id).join(', ');
+      throw new Error(
+        `Model "${modelId}" is not available on connected provider "${providerId}". Available models: ${available}`
+      );
+    }
+    modelId = exact.id;
+  }
+
+  return {
+    providerId,
+    modelId,
+    model: `${providerId}/${modelId}`,
+  };
+}
+
 async function executeTool(name, args = {}) {
   switch (name) {
+    case 'takt_list_models': {
+      const { connected, connectedModels } = await fetchConnectedProvidersAndModels({
+        providerId: args.providerId,
+        refresh: Boolean(args.refresh),
+      });
+      const filterId = typeof args.providerId === 'string' ? args.providerId.trim().toLowerCase() : '';
+      const filteredProviders = filterId
+        ? connected.filter(
+            (p) => p.id.toLowerCase() === filterId || String(p.name || '').toLowerCase() === filterId
+          )
+        : connected;
+
+      const grouped = filteredProviders.map((provider) => {
+        const models = connectedModels
+          .filter((m) => m.providerId === provider.id)
+          .map((m) => ({
+            providerId: m.providerId,
+            modelId: m.id,
+            name: m.name,
+            reasoning: Boolean(m.reasoning),
+            contextWindow: m.contextWindow ?? null,
+          }));
+        return {
+          providerId: provider.id,
+          name: provider.name,
+          authType: provider.authType ?? null,
+          modelCount: models.length,
+          models,
+        };
+      });
+
+      return {
+        connectedProviders: grouped,
+        totalConnectedProviders: grouped.length,
+        totalAvailableModels: grouped.reduce((sum, g) => sum + g.modelCount, 0),
+        usageNote:
+          'Pick a connected providerId and modelId from connectedProviders above and pass both to takt_create_bot or takt_update_bot.',
+      };
+    }
+
     case 'takt_list_bots': {
       return await apiFetch('/api/bots');
     }
 
     case 'takt_create_bot': {
+      let selection = await resolveConnectedModelSelection(args);
+      if (selection === null) {
+        try {
+          const [{ bots }, { connectedIds }] = await Promise.all([
+            apiFetch('/api/bots'),
+            fetchConnectedProvidersAndModels(),
+          ]);
+          const chief = Array.isArray(bots) ? bots.find((b) => b.id === 'bot_chief') : null;
+          if (chief?.providerId && chief?.modelId && connectedIds.has(chief.providerId)) {
+            selection = {
+              providerId: chief.providerId,
+              modelId: chief.modelId,
+              model: `${chief.providerId}/${chief.modelId}`,
+            };
+          }
+        } catch {
+          // Leave null when no connected provider is available yet.
+        }
+      }
       return await apiFetch('/api/bots', {
         method: 'POST',
         body: JSON.stringify({
@@ -469,7 +685,9 @@ async function executeTool(name, args = {}) {
           tagline: args.tagline || '',
           color: args.color || '#6CA0A8',
           permissionMode: args.permissionMode || 'workspace',
-          model: args.model || null,
+          providerId: selection ? selection.providerId : null,
+          modelId: selection ? selection.modelId : null,
+          model: selection ? selection.model : null,
           systemRules: args.systemRules || '',
         }),
       });
@@ -480,9 +698,12 @@ async function executeTool(name, args = {}) {
       const patch = {};
       if (args.name !== undefined) patch.name = args.name;
       if (args.tagline !== undefined) patch.tagline = args.tagline;
-      if (args.model !== undefined) patch.model = args.model || null;
-      if (args.providerId !== undefined) patch.providerId = args.providerId || null;
-      if (args.modelId !== undefined) patch.modelId = args.modelId || null;
+      const selection = await resolveConnectedModelSelection(args);
+      if (selection !== null) {
+        patch.providerId = selection.providerId;
+        patch.modelId = selection.modelId;
+        patch.model = selection.model;
+      }
       if (args.permissionMode !== undefined) patch.permissionMode = args.permissionMode;
       if (args.systemRules !== undefined) patch.systemRules = args.systemRules;
       return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}`, {

@@ -430,6 +430,11 @@ export class MessageDispatcher {
     const mcpConnectionHabit =
       '[Takt Habit - MCP & OAuth Connections: Call `takt_list_mcp_servers` first to inspect connected direct OAuth/API-key MCP servers, per-bot `.agents/mcp_config.json` servers, and Composio apps. NEVER ask the user to paste OAuth tokens or MCP API keys in plain chat. To connect a remote MCP server via direct OAuth 2.0 (outside Composio), Bearer/API key, custom headers, or Composio app, call `takt_request_mcp_auth` to display an interactive OAuth / API Key card directly inside the chat. Users can also configure MCP servers manually in Apps / Extensions Studio -> MCP tab.]';
 
+    const chiefModelHabit =
+      opts.targetBot.id === 'bot_chief'
+        ? '[Takt Chief Controls - Bot Models & Providers: You can configure any bot\'s AI provider and model from the connected provider list. Always call `takt_list_models` first to see which providers are connected and their exact `providerId` + `modelId` pairs, then pass `providerId` and `modelId` in `takt_create_bot` or `takt_update_bot`. Never guess an unconnected provider.]'
+        : '';
+
     const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Continue the existing thread for the same project: pass the same project name, or threadId from takt_list_bot_threads. Pass newThread:true only when the user wants a separate project. The result is reported back to this chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status, takt_steer_task to revise active tasks without starting over, and takt_cancel_task to stop them.]';
 
     const backgroundJobHabit =
@@ -531,6 +536,7 @@ export class MessageDispatcher {
         replyFirstHabit,
         secretVaultHabit,
         mcpConnectionHabit,
+        chiefModelHabit,
         memoryHabit,
         taskHabit,
         backgroundJobHabit,
@@ -569,6 +575,7 @@ export class MessageDispatcher {
       replyFirstHabit,
       secretVaultHabit,
       mcpConnectionHabit,
+      ...(chiefModelHabit ? [chiefModelHabit] : []),
       memoryHabit,
       taskHabit,
       backgroundJobHabit,

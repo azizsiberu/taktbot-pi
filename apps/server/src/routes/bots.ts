@@ -44,7 +44,21 @@ function parseBotModelSelection(input: {
   const providerId = typeof input.providerId === 'string' ? input.providerId.trim() : null;
   const modelId = typeof input.modelId === 'string' ? input.modelId.trim() : null;
   if (!providerId && !modelId) {
-    return { ok: true, model: input.model?.trim() || null, providerId: null, modelId: null };
+    const rawModel = input.model?.trim() || null;
+    if (rawModel && rawModel.includes('/')) {
+      const slash = rawModel.indexOf('/');
+      const parsedProvider = rawModel.slice(0, slash).trim();
+      const parsedModel = rawModel.slice(slash + 1).trim();
+      if (parsedProvider && parsedModel) {
+        return {
+          ok: true,
+          model: `${parsedProvider}/${parsedModel}`,
+          providerId: parsedProvider,
+          modelId: parsedModel,
+        };
+      }
+    }
+    return { ok: true, model: rawModel, providerId: null, modelId: null };
   }
   if (!providerId || !modelId) return { ok: false };
   return { ok: true, model: `${providerId}/${modelId}`, providerId, modelId };
@@ -434,9 +448,11 @@ export function createBotsRoutes(deps: {
       }
       ({ model: nextModel, providerId: nextProviderId, modelId: nextModelId } = selection);
     } else if (body.model !== undefined) {
-      nextModel = body.model?.trim() || null;
-      nextProviderId = null;
-      nextModelId = null;
+      const selection = parseBotModelSelection({ model: body.model });
+      if (!selection.ok) {
+        return c.json({ error: 'Choose both a provider and model, or clear both selections.' }, 400);
+      }
+      ({ model: nextModel, providerId: nextProviderId, modelId: nextModelId } = selection);
     }
     const nextMode: PermissionMode =
       body.permissionMode && VALID_MODES.has(body.permissionMode)
