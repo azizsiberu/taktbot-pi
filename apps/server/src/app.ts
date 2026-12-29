@@ -44,7 +44,9 @@ import { createJobsRoutes } from './routes/jobs.js';
 import { createComposioRoutes } from './routes/composio.js';
 import { createBrandingRoutes } from './routes/branding.js';
 import { createMemoriesRoutes } from './routes/memories.js';
+import { createUpdatesRoutes } from './routes/updates.js';
 import { getAppBranding } from './services/branding.js';
+import { AppUpdateChecker } from './services/updates.js';
 import { RoutineScheduler } from './services/routines.js';
 import { JobManager } from './services/jobs.js';
 import { connectComposioApiKey } from './services/composio.js';
@@ -376,6 +378,8 @@ export function createTaktApp(opts: {
     runner: agentRunner,
     startedAtMs,
   }));
+  const updateChecker = new AppUpdateChecker({ defaultRepo: 'azizsiberu/taktbot-pi' });
+  app.route('/api/updates', createUpdatesRoutes({ checker: updateChecker }));
   app.route(
     '/api/bots',
     createBotsRoutes({

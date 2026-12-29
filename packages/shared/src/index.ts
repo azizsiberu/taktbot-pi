@@ -1235,3 +1235,28 @@ export const BRANDING_ICON_PRESETS: BrandingIconPreset[] = [
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><rect x="20" y="9" width="9" height="22" rx="4.5" fill="#F8F9FA"/><rect x="22.5" y="13" width="4" height="14" rx="2" fill="#4285F4" fill-opacity="0.45"/><rect x="35" y="12" width="9" height="20" rx="4.5" transform="rotate(22 35 12)" fill="#F8F9FA"/><rect x="37.5" y="16" width="4" height="12" rx="2" transform="rotate(22 37.5 16)" fill="#34A853" fill-opacity="0.45"/><ellipse cx="32" cy="39" rx="17" ry="14" fill="#F8F9FA"/><circle cx="29" cy="25" r="2.6" fill="#EA4335"/><circle cx="33.5" cy="25" r="2.2" fill="#FBBC05"/><circle cx="25" cy="38" r="2.8" fill="#202124"/><circle cx="25.9" cy="37" r="1" fill="#FFFFFF"/><circle cx="39" cy="38" r="2.8" fill="#202124"/><circle cx="39.9" cy="37" r="1" fill="#FFFFFF"/><ellipse cx="20.5" cy="42" rx="2.8" ry="1.6" fill="#EA4335" fill-opacity="0.45"/><ellipse cx="43.5" cy="42" rx="2.8" ry="1.6" fill="#EA4335" fill-opacity="0.45"/><ellipse cx="32" cy="40.5" rx="2" ry="1.4" fill="#EA4335"/><path d="M29.5 43.2C30.5 44.5 31.5 44 32 42.8C32.5 44 33.5 44.5 34.5 43.2" stroke="#202124" stroke-width="1.9" stroke-linecap="round"/></svg>`,
   },
 ];
+
+export interface AppUpdateCommit {
+  sha: string;
+  shortSha: string;
+  message: string;
+  author: string | null;
+  date: string | null;
+  url: string | null;
+}
+
+export interface AppUpdateStatus {
+  repo: string;
+  branch: string;
+  currentSha: string | null;
+  latestSha: string | null;
+  currentShortSha: string | null;
+  latestShortSha: string | null;
+  hasUpdate: boolean;
+  behindBy: number;
+  commits: AppUpdateCommit[];
+  compareUrl: string | null;
+  checkedAt: string;
+  source: 'github-api' | 'git-local' | 'unavailable';
+  error: string | null;
+}

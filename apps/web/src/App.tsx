@@ -6,6 +6,7 @@ import {
   type ActiveRunInfo,
   type PiModelOption,
   type AppBranding,
+  type AppUpdateStatus,
   type AuthUser,
   type BackgroundJob,
   type Bot,
@@ -63,6 +64,7 @@ import { FileViewerModal } from './components/FileViewerModal';
 import { SecretsModal } from './components/SecretsModal';
 import { RoutinesModal } from './components/RoutinesModal';
 import { BrandingModal } from './components/BrandingModal';
+import { UpdateModal } from './components/UpdateModal';
 import { KnowledgeModal, type KnowledgeDraftInit } from './components/KnowledgeModal';
 
 const ROOM_PAGE_LIMIT = 50;
@@ -124,6 +126,29 @@ export function App() {
   const [usageModalOpen, setUsageModalOpen] = useState(false);
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
   const [brandingModalOpen, setBrandingModalOpen] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [refreshingUpdate, setRefreshingUpdate] = useState(false);
+
+  const checkForUpdates = useCallback(async (force = false) => {
+    setRefreshingUpdate(true);
+    try {
+      const next = await api.checkUpdates(force);
+      setUpdateStatus(next);
+    } catch {
+      // Non-fatal: silently ignore network errors when checking for updates.
+    } finally {
+      setRefreshingUpdate(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkForUpdates(false);
+    const timer = window.setInterval(() => {
+      void checkForUpdates(false);
+    }, 30 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [checkForUpdates]);
   const [branding, setBranding] = useState<AppBranding>({
     appName: DEFAULT_APP_NAME,
     iconType: 'default',
@@ -1976,6 +2001,8 @@ export function App() {
         onOpenConnection={() => setConnectionModalOpen(true)}
         branding={branding}
         onOpenBranding={() => setBrandingModalOpen(true)}
+        updateStatus={updateStatus}
+        onOpenUpdateModal={() => setUpdateModalOpen(true)}
         onLogout={() => void handleLogout()}
         onOpenCommandPalette={() => setPaletteOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -2292,6 +2319,15 @@ export function App() {
           />
         )}
 
+
+        {updateModalOpen && updateStatus && (
+          <UpdateModal
+            status={updateStatus}
+            refreshing={refreshingUpdate}
+            onRefresh={() => void checkForUpdates(true)}
+            onClose={() => setUpdateModalOpen(false)}
+          />
+        )}
 
         {brandingModalOpen && (
           <BrandingModal
