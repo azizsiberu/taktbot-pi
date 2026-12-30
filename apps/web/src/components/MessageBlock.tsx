@@ -929,6 +929,15 @@ export const MessageBlock = memo(function MessageBlock({
             <span className="text-[13px] font-semibold text-[var(--text-primary)]">{bot.name}</span>
           </button>
 
+          {(bot.providerId && bot.modelId ? `${bot.providerId}/${bot.modelId}` : bot.model) && (
+            <span
+              title={bot.providerId && bot.modelId ? `${bot.providerId}/${bot.modelId}` : bot.model ?? undefined}
+              className="max-w-[220px] truncate rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[var(--text-muted)]"
+            >
+              {bot.providerId && bot.modelId ? `${bot.providerId}/${bot.modelId}` : bot.model}
+            </span>
+          )}
+
           {triggeredByBot && !message.delegation && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[var(--accent-primary)]">
               <CornerDownRight className="h-2.5 w-2.5" strokeWidth={1.6} />

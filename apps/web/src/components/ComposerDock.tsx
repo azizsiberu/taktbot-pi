@@ -229,6 +229,15 @@ export function ComposerDock({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [value]);
 
+  const selectedPiModel = useMemo(() => {
+    if (!activeBot?.providerId || !activeBot.modelId) return null;
+    return (
+      piModels.find(
+        (model) => model.providerId === activeBot.providerId && model.id === activeBot.modelId
+      ) ?? null
+    );
+  }, [activeBot?.modelId, activeBot?.providerId, piModels]);
+
   const groupedPiModels = useMemo(() => {
     const groups = new Map<string, PiModelOption[]>();
     for (const model of piModels) {
@@ -236,14 +245,37 @@ export function ComposerDock({
       list.push(model);
       groups.set(model.providerId, list);
     }
-    return Array.from(groups.entries());
-  }, [piModels]);
+
+    const activeProviderId = activeBot?.providerId ?? null;
+    const activeModelId = activeBot?.modelId ?? null;
+
+    const entries = Array.from(groups.entries()).map(([providerId, options]) => {
+      if (providerId !== activeProviderId || !activeModelId) {
+        return [providerId, options] as const;
+      }
+      const sorted = [...options].sort((a, b) => {
+        const aSelected = a.id === activeModelId ? 0 : 1;
+        const bSelected = b.id === activeModelId ? 0 : 1;
+        return aSelected - bSelected;
+      });
+      return [providerId, sorted] as const;
+    });
+
+    if (activeProviderId) {
+      entries.sort(([aProvider], [bProvider]) => {
+        const aActive = aProvider === activeProviderId ? 0 : 1;
+        const bActive = bProvider === activeProviderId ? 0 : 1;
+        return aActive - bActive;
+      });
+    }
+
+    return entries;
+  }, [activeBot?.modelId, activeBot?.providerId, piModels]);
 
   const activeModelLabel = useMemo(() => {
     if (!activeBot?.providerId || !activeBot.modelId) return 'Select Provider Model';
-    const found = piModels.find((model) => model.providerId === activeBot.providerId && model.id === activeBot.modelId);
-    return found?.name ?? `${activeBot.providerId}/${activeBot.modelId}`;
-  }, [activeBot?.modelId, activeBot?.providerId, piModels]);
+    return selectedPiModel?.name ?? `${activeBot.providerId}/${activeBot.modelId}`;
+  }, [activeBot?.modelId, activeBot?.providerId, selectedPiModel]);
 
   const mentionQuery = useMemo(() => {
     const match = /(?:^|\s)@([a-zA-Z0-9_-]*)$/.exec(value);
@@ -551,6 +583,23 @@ export function ComposerDock({
                 <span className="font-mono-tabular text-[10px]">{piModels.length}</span>
               </div>
 
+              {activeBot.providerId && activeBot.modelId && (
+                <div className="mt-1 rounded-[11px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-primary)]">
+                      Selected
+                    </span>
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2.2} />
+                  </div>
+                  <div className="mt-0.5 truncate text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    {selectedPiModel?.name ?? activeBot.modelId}
+                  </div>
+                  <div className="truncate font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
+                    {selectedPiModel?.providerName ?? activeBot.providerId} · {activeBot.providerId}/{activeBot.modelId}
+                  </div>
+                </div>
+              )}
+
               {groupedPiModels.length ? groupedPiModels.map(([providerId, options]) => (
                   <div key={providerId} className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5">
                     <div className="px-2.5 pb-1 font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
@@ -565,7 +614,7 @@ export function ComposerDock({
                           onClick={() => void handleChoosePiModel(model)}
                           className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
                             selected
-                              ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
+                              ? 'border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--text-primary)] font-medium'
                               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                           }`}
                         >
