@@ -10,10 +10,12 @@ import {
   KeyRound,
   Loader2,
   Plug,
+  Plus,
   RefreshCw,
   Terminal,
   Trash2,
   Unplug,
+  X,
 } from 'lucide-react';
 import type {
   Bot,
@@ -81,6 +83,7 @@ export function McpServersSection({
   } | null>(null);
   const [manualCallbackUrl, setManualCallbackUrl] = useState('');
   const [showManualCallback, setShowManualCallback] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
 
   const loadConnections = useCallback(async () => {
     try {
@@ -121,6 +124,7 @@ export function McpServersSection({
         setNotice(`${data.serverName || oauthPending.name} connected via OAuth 2.0${suffix}.`);
         setName('');
         setServerUrl('');
+        setShowAddForm(false);
         void loadConnections();
       } else {
         setError(data.detail || 'OAuth authorization failed or was cancelled.');
@@ -524,11 +528,39 @@ export function McpServersSection({
       </section>
 
       {/* 2. Add / Connect New MCP Server */}
+      {!showAddForm && !oauthPending ? (
+        <section>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setShowAddForm(true);
+            }}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary-border)] hover:bg-[var(--accent-primary-soft)] hover:text-[var(--accent-primary)]"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            <span>Add MCP Server</span>
+          </button>
+        </section>
+      ) : (
       <section className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-              Add MCP Server
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                Add MCP Server
+              </div>
+              {!oauthPending && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  title="Hide Add MCP Server form"
+                  aria-label="Hide Add MCP Server form"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.8} />
+                </button>
+              )}
             </div>
             <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
               Connect any remote Streamable HTTP MCP (OAuth 2.0 or API key) or run a local stdio
@@ -793,6 +825,7 @@ export function McpServersSection({
           </div>
         </form>
       </section>
+      )}
 
       {/* 3. Per-Bot Workspace MCP Servers (.agents/mcp_config.json) */}
       {targetBot && (
