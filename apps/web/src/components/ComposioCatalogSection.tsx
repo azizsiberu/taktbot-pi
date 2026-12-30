@@ -472,7 +472,12 @@ export function ComposioCatalogSection({ searchQuery, onStatusChange }: Composio
         </div>
       )}
 
-      {!status?.configured ? (
+      {loading && !status ? (
+        <div className="flex items-center justify-center gap-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-8 text-[12.5px] text-[var(--text-secondary)]">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+          <span>Loading Composio apps…</span>
+        </div>
+      ) : !status?.configured ? (
         <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--text-primary)]">
